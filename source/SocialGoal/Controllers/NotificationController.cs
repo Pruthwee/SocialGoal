@@ -1,14 +1,16 @@
-﻿using AutoMapper;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using AutoMapper;
 using SocialGoal.Model.Models;
 using SocialGoal.Service;
 using SocialGoal.Web.Core.Models;
+using SocialGoal.Web.Core.Extensions;
 using SocialGoal.Web.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Web;
-using System.Web.Mvc;
-using Microsoft.AspNet.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace SocialGoal.Web.Controllers
 {
@@ -22,8 +24,10 @@ namespace SocialGoal.Web.Controllers
         ISupportInvitationService supportInvitationService;
         IFollowRequestService followRequestService;
         IUserService userService;
-        public NotificationController(IGoalService goalService, IUpdateService updateService, ICommentService commentService, IGroupInvitationService groupInvitationService, ISupportInvitationService supportInvitationService, IFollowRequestService followRequestService, IUserService userService)
+        private readonly IMapper mapper;
+        public NotificationController(IGoalService goalService, IUpdateService updateService, ICommentService commentService, IGroupInvitationService groupInvitationService, ISupportInvitationService supportInvitationService, IFollowRequestService followRequestService, IUserService userService, IMapper mapper)
         {
+            this.mapper = mapper;
             this.goalService = goalService;
             this.supportInvitationService = supportInvitationService;
             this.updateService = updateService;
@@ -54,7 +58,7 @@ namespace SocialGoal.Web.Controllers
 
         public int GetNumberOfInvitations()
         {
-            return groupInvitationService.GetGroupInvitationsForUser(User.Identity.GetUserId()).Count() + supportInvitationService.GetSupportInvitationsForUser(User.Identity.GetUserId()).Count() + followRequestService.GetFollowRequestsForUser(User.Identity.GetUserId()).Count();
+            return groupInvitationService.GetGroupInvitationsForUser(User.FindFirstValue(ClaimTypes.NameIdentifier)).Count() + supportInvitationService.GetSupportInvitationsForUser(User.FindFirstValue(ClaimTypes.NameIdentifier)).Count() + followRequestService.GetFollowRequestsForUser(User.FindFirstValue(ClaimTypes.NameIdentifier)).Count();
         }
 
         /// <summary>
@@ -62,14 +66,15 @@ namespace SocialGoal.Web.Controllers
         /// </summary>
         /// <param name="page"></param>
         /// <returns></returns>
+        [NonAction]
         public IEnumerable<NotificationViewModel> GetNotifications(int page, int noOfRecords)
         {
-            var groupInv = groupInvitationService.GetGroupInvitationsForUser(User.Identity.GetUserId());
-            var supportInv = supportInvitationService.GetSupportInvitationsForUser(User.Identity.GetUserId());
-            var followRequests = followRequestService.GetFollowRequests(User.Identity.GetUserId());
-            IEnumerable<NotificationViewModel> Invitations = Mapper.Map<IEnumerable<GroupInvitation>, IEnumerable<NotificationViewModel>>(groupInv);
-            Invitations = Invitations.Concat(Mapper.Map<IEnumerable<SupportInvitation>, IEnumerable<NotificationViewModel>>(supportInv));
-            Invitations = Invitations.Concat(Mapper.Map<IEnumerable<FollowRequest>, IEnumerable<NotificationViewModel>>(followRequests));
+            var groupInv = groupInvitationService.GetGroupInvitationsForUser(User.FindFirstValue(ClaimTypes.NameIdentifier));
+            var supportInv = supportInvitationService.GetSupportInvitationsForUser(User.FindFirstValue(ClaimTypes.NameIdentifier));
+            var followRequests = followRequestService.GetFollowRequests(User.FindFirstValue(ClaimTypes.NameIdentifier));
+            IEnumerable<NotificationViewModel> Invitations = mapper.Map<IEnumerable<GroupInvitation>, IEnumerable<NotificationViewModel>>(groupInv);
+            Invitations = Invitations.Concat(mapper.Map<IEnumerable<SupportInvitation>, IEnumerable<NotificationViewModel>>(supportInv));
+            Invitations = Invitations.Concat(mapper.Map<IEnumerable<FollowRequest>, IEnumerable<NotificationViewModel>>(followRequests));
             foreach (var item in Invitations)
             {
                 var fromUser = userService.GetUser(item.FromUserId);

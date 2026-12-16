@@ -1,5 +1,4 @@
-﻿@using Microsoft.AspNet.Identity
-@model SocialGoal.Web.ViewModels.UploadImageViewModel
+﻿@model SocialGoal.Web.ViewModels.UploadImageViewModel
 @{
     ViewBag.Title = "Image uploader";
 }
@@ -138,7 +137,7 @@
         <tr>
             <td align="right">
                 <input type ="submit" class ="btn btn-primary" value ="Upload" />
-                <button class="btn" type="reset" value="Cancel" onclick="window.location.href='@Url.Action("UserProfile", "Account", new { id = User.Identity.GetUserId() })'">Cancel</button>
+                <button class="btn" type="reset" value="Cancel" onclick="window.location.href='@Url.Action("UserProfile", "Account", new { id = User.FindFirstValue(ClaimTypes.NameIdentifier) })'">Cancel</button>
             </td>
         </tr>
         <tr><td colspan="2">@Html.ValidationMessageFor(model => model.File)</td></tr>

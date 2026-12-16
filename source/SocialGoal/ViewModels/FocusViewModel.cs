@@ -1,7 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Web;
 using SocialGoal.Model.Models;
 using SocialGoal.Web.Core.Models;
 

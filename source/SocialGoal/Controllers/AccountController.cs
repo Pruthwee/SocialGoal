@@ -1,27 +1,29 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
-using System.Web;
-using System.Web.Mvc;
-using Microsoft.AspNet.Identity;
-using Microsoft.AspNet.Identity.EntityFramework;
-using Microsoft.Owin.Security;
-using SocialGoal.Web.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using SocialGoal.Models;
+using SocialGoal.Web.Core.Extensions;
 using SocialGoal.Data.Models;
 using SocialGoal.Model.Models;
 using SocialGoal.Service;
 using SocialGoal.Web.Mailers;
 using SocialGoal.Web.ViewModels;
 using AutoMapper;
-using System.Drawing;
 using System.IO;
+using System.Net.Http;
 using SocialGoal.Properties;
-using System.Net;
-using System.Drawing.Drawing2D;
 using SocialGoal.Web.Helpers;
+using SkiaSharp;
 
 namespace SocialGoal.Web.Controllers
 {
@@ -36,10 +38,14 @@ namespace SocialGoal.Web.Controllers
         private IFollowRequestService followRequestService;
         private IFollowUserService followUserService;
         private ISecurityTokenService securityTokenService;
-        private IUserMailer userMailer = new UserMailer();
         private UserManager<ApplicationUser> UserManager;
-        public AccountController(IUserService userService, IUserProfileService userProfileService, IGoalService goalService, IUpdateService updateService, ICommentService commentService, IFollowRequestService followRequestService, IFollowUserService followUserService, ISecurityTokenService securityTokenService, UserManager<ApplicationUser> userManager)
+        private readonly IMapper mapper;
+        private readonly IWebHostEnvironment environment;
+        private static readonly HttpClient httpClient = new HttpClient();
+        public AccountController(IUserService userService, IUserProfileService userProfileService, IGoalService goalService, IUpdateService updateService, ICommentService commentService, IFollowRequestService followRequestService, IFollowUserService followUserService, ISecurityTokenService securityTokenService, UserManager<ApplicationUser> userManager, IMapper mapper, IWebHostEnvironment environment)
         {
+            this.mapper = mapper;
+            this.environment = environment;
             this.userService = userService;
             this.userProfileService = userProfileService;
             this.goalService = goalService;
@@ -56,8 +62,8 @@ namespace SocialGoal.Web.Controllers
         [AllowAnonymous]
         public ActionResult Login(string returnUrl)
         {
-            if (Request.QueryString["guid"] != null)
-                SocialGoalSessionFacade.JoinGroupOrGoal = Request.QueryString["guid"];
+            if (Request.Query["guid"].Count > 0)
+                SocialGoalSessionFacade.SetJoinGroupOrGoal(HttpContext.Session, Request.Query["guid"]);
             ViewBag.ReturnUrl = returnUrl;
             return View();
         }
@@ -71,7 +77,11 @@ namespace SocialGoal.Web.Controllers
         {
             if (ModelState.IsValid)
             {
-                var user = await UserManager.FindAsync(model.Email, model.Password);
+                var user = await UserManager.FindByNameAsync(model.Email);
+                if (user != null && !await UserManager.CheckPasswordAsync(user, model.Password))
+                {
+                    user = null;
+                }
                 if (user != null)
                 {
                     await SignInAsync(user, model.RememberMe);
@@ -112,9 +122,9 @@ namespace SocialGoal.Web.Controllers
                     var userName = user.UserName;
                     userProfileService.CreateUserProfile(userId);
                     await SignInAsync(user, isPersistent: false);
-                    if (SocialGoalSessionFacade.JoinGroupOrGoal != null)
+                    if (SocialGoalSessionFacade.GetJoinGroupOrGoal(HttpContext.Session) != null)
                     {
-                        string groupOrGoalJoinToken = SocialGoalSessionFacade.JoinGroupOrGoal;
+                        string groupOrGoalJoinToken = SocialGoalSessionFacade.GetJoinGroupOrGoal(HttpContext.Session);
                         if (groupOrGoalJoinToken.StartsWith("gr:"))
                         {
                             Guid groupIdToken = new Guid(groupOrGoalJoinToken.Substring(3));
@@ -147,7 +157,7 @@ namespace SocialGoal.Web.Controllers
         public async Task<ActionResult> Disassociate(string loginProvider, string providerKey)
         {
             ManageMessageId? message = null;
-            IdentityResult result = await UserManager.RemoveLoginAsync(User.Identity.GetUserId(), new UserLoginInfo(loginProvider, providerKey));
+            IdentityResult result = await UserManager.RemoveLoginAsync(await CurrentUserAsync(), loginProvider, providerKey);
             if (result.Succeeded)
             {
                 message = ManageMessageId.RemoveLoginSuccess;
@@ -161,7 +171,7 @@ namespace SocialGoal.Web.Controllers
 
         //
         // GET: /Account/Manage
-        public ActionResult Manage(ManageMessageId? message)
+        public async Task<ActionResult> Manage(ManageMessageId? message)
         {
             ViewBag.StatusMessage =
                 message == ManageMessageId.ChangePasswordSuccess ? "Your password has been changed."
@@ -169,7 +179,7 @@ namespace SocialGoal.Web.Controllers
                 : message == ManageMessageId.RemoveLoginSuccess ? "The external login was removed."
                 : message == ManageMessageId.Error ? "An error has occurred."
                 : "";
-            ViewBag.HasLocalPassword = HasPassword();
+            ViewBag.HasLocalPassword = await HasPasswordAsync();
             ViewBag.ReturnUrl = Url.Action("Manage");
             return View();
         }
@@ -180,14 +190,14 @@ namespace SocialGoal.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<ActionResult> Manage(ManageUserViewModel model)
         {
-            bool hasPassword = HasPassword();
+            bool hasPassword = await HasPasswordAsync();
             ViewBag.HasLocalPassword = hasPassword;
             ViewBag.ReturnUrl = Url.Action("Manage");
             if (hasPassword)
             {
                 if (ModelState.IsValid)
                 {
-                    IdentityResult result = await UserManager.ChangePasswordAsync(User.Identity.GetUserId(), model.OldPassword, model.NewPassword);
+                    IdentityResult result = await UserManager.ChangePasswordAsync(await CurrentUserAsync(), model.OldPassword, model.NewPassword);
                     if (result.Succeeded)
                     {
                         return RedirectToAction("Manage", new { Message = ManageMessageId.ChangePasswordSuccess });
@@ -201,15 +211,16 @@ namespace SocialGoal.Web.Controllers
             else
             {
                 // User does not have a password so remove any validation errors caused by a missing OldPassword field
-                ModelState state = ModelState["OldPassword"];
+                ModelState.TryGetValue("OldPassword", out var state);
                 if (state != null)
                 {
                     state.Errors.Clear();
+                    state.ValidationState = Microsoft.AspNetCore.Mvc.ModelBinding.ModelValidationState.Valid;
                 }
 
                 if (ModelState.IsValid)
                 {
-                    IdentityResult result = await UserManager.AddPasswordAsync(User.Identity.GetUserId(), model.NewPassword);
+                    IdentityResult result = await UserManager.AddPasswordAsync(await CurrentUserAsync(), model.NewPassword);
                     if (result.Succeeded)
                     {
                         return RedirectToAction("Manage", new { Message = ManageMessageId.SetPasswordSuccess });
@@ -230,10 +241,10 @@ namespace SocialGoal.Web.Controllers
         [HttpPost]
         [AllowAnonymous]
         [ValidateAntiForgeryToken]
-        public ActionResult ExternalLogin(string provider, string returnUrl)
+        public async Task<ActionResult> ExternalLogin(string provider, string returnUrl)
         {
             // Request a redirect to the external login provider
-            return new ChallengeResult(provider, Url.Action("ExternalLoginCallback", "Account", new { ReturnUrl = returnUrl }));
+            return await ChallengeProviderAsync(provider, Url.Action("ExternalLoginCallback", "Account", new { ReturnUrl = returnUrl }), null);
         }
 
         //
@@ -241,14 +252,14 @@ namespace SocialGoal.Web.Controllers
         [AllowAnonymous]
         public async Task<ActionResult> ExternalLoginCallback(string returnUrl)
         {
-            var loginInfo = await AuthenticationManager.GetExternalLoginInfoAsync();
+            var loginInfo = await GetExternalLoginInfoAsync(null);
             if (loginInfo == null)
             {
                 return RedirectToAction("Login");
             }
 
             // Sign in the user with this external login provider if the user already has a login
-            var user = await UserManager.FindAsync(loginInfo.Login);
+            var user = await UserManager.FindByLoginAsync(loginInfo.LoginProvider, loginInfo.ProviderKey);
             if (user != null)
             {
                 await SignInAsync(user, isPersistent: false);
@@ -258,7 +269,7 @@ namespace SocialGoal.Web.Controllers
             {
                 // If the user does not have an account, then prompt the user to create an account
                 ViewBag.ReturnUrl = returnUrl;
-                ViewBag.LoginProvider = loginInfo.Login.LoginProvider;
+                ViewBag.LoginProvider = loginInfo.LoginProvider;
                 return View("ExternalLoginConfirmation", new ExternalLoginConfirmationViewModel { UserName = loginInfo.DefaultUserName });
             }
         }
@@ -267,22 +278,22 @@ namespace SocialGoal.Web.Controllers
         // POST: /Account/LinkLogin
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult LinkLogin(string provider)
+        public async Task<ActionResult> LinkLogin(string provider)
         {
             // Request a redirect to the external login provider to link a login for the current user
-            return new ChallengeResult(provider, Url.Action("LinkLoginCallback", "Account"), User.Identity.GetUserId());
+            return await ChallengeProviderAsync(provider, Url.Action("LinkLoginCallback", "Account"), User.FindFirstValue(ClaimTypes.NameIdentifier));
         }
 
         //
         // GET: /Account/LinkLoginCallback
         public async Task<ActionResult> LinkLoginCallback()
         {
-            var loginInfo = await AuthenticationManager.GetExternalLoginInfoAsync(XsrfKey, User.Identity.GetUserId());
+            var loginInfo = await GetExternalLoginInfoAsync(User.FindFirstValue(ClaimTypes.NameIdentifier));
             if (loginInfo == null)
             {
                 return RedirectToAction("Manage", new { Message = ManageMessageId.Error });
             }
-            var result = await UserManager.AddLoginAsync(User.Identity.GetUserId(), loginInfo.Login);
+            var result = await UserManager.AddLoginAsync(await CurrentUserAsync(), new UserLoginInfo(loginInfo.LoginProvider, loginInfo.ProviderKey, loginInfo.LoginProvider));
             if (result.Succeeded)
             {
                 return RedirectToAction("Manage");
@@ -305,7 +316,7 @@ namespace SocialGoal.Web.Controllers
             if (ModelState.IsValid)
             {
                 // Get the information about the user from the external login provider
-                var info = await AuthenticationManager.GetExternalLoginInfoAsync();
+                var info = await GetExternalLoginInfoAsync(null);
                 if (info == null)
                 {
                     return View("ExternalLoginFailure");
@@ -314,7 +325,7 @@ namespace SocialGoal.Web.Controllers
                 var result = await UserManager.CreateAsync(user);
                 if (result.Succeeded)
                 {
-                    result = await UserManager.AddLoginAsync(user.Id, info.Login);
+                    result = await UserManager.AddLoginAsync(user, new UserLoginInfo(info.LoginProvider, info.ProviderKey, info.LoginProvider));
                     if (result.Succeeded)
                     {
                         await SignInAsync(user, isPersistent: false);
@@ -332,10 +343,10 @@ namespace SocialGoal.Web.Controllers
         // POST: /Account/LogOff
         //[HttpPost]
         //[ValidateAntiForgeryToken]
-        public ActionResult LogOff()
+        public async Task<ActionResult> LogOff()
         {
-            AuthenticationManager.SignOut();
-            SocialGoalSessionFacade.Clear();
+            await AuthenticationManager.SignOutAsync(HttpContext, CookieAuthenticationDefaults.AuthenticationScheme, null);
+            SocialGoalSessionFacade.Clear(HttpContext.Session);
             return RedirectToAction("Index", "Home");
         }
 
@@ -345,24 +356,6 @@ namespace SocialGoal.Web.Controllers
         public ActionResult ExternalLoginFailure()
         {
             return View();
-        }
-
-        [ChildActionOnly]
-        public ActionResult RemoveAccountList()
-        {
-            var linkedAccounts = UserManager.GetLogins(User.Identity.GetUserId());
-            ViewBag.ShowRemoveButton = HasPassword() || linkedAccounts.Count > 1;
-            return (ActionResult)PartialView("_RemoveAccountPartial", linkedAccounts);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing && UserManager != null)
-            {
-                UserManager.Dispose();
-                UserManager = null;
-            }
-            base.Dispose(disposing);
         }
 
         [AllowAnonymous]
@@ -377,6 +370,7 @@ namespace SocialGoal.Web.Controllers
             return PartialView("_Registerpartial", new RegisterViewModel());
         }
 
+        [NonAction]
         public IEnumerable<ApplicationUser> SearchUser(string name)
         {
             var users = userService.SearchUser(name);
@@ -386,91 +380,102 @@ namespace SocialGoal.Web.Controllers
         public ActionResult ImageUpload()
         {
             UploadImageViewModel imageVM = new UploadImageViewModel();
-            imageVM.LocalPath = userService.GetUser(User.Identity.GetUserId()).ProfilePicUrl;
+            imageVM.LocalPath = userService.GetUser(User.FindFirstValue(ClaimTypes.NameIdentifier)).ProfilePicUrl;
             return PartialView(imageVM);
         }
 
         [HttpPost]
-        public ActionResult UploadImage(UploadImageViewModel model)
+        public async Task<ActionResult> UploadImage(UploadImageViewModel model)
         {
             //Check if all simple data annotations are valid
             if (ModelState.IsValid)
             {
                 //Prepare the needed variables
-                Bitmap original = null;
+                SKBitmap original = null;
                 var name = "newimagefile";
                 var errorField = string.Empty;
 
-                if (model.IsUrl)
+                try
                 {
-                    errorField = "Url";
-                    name = GetUrlFileName(model.Url);
-                    original = GetImageFromUrl(model.Url);
-                }
-                else if (model.File != null)
-                {
-                    errorField = "File";
-                    name = Path.GetFileNameWithoutExtension(model.File.FileName);
-                    original = Bitmap.FromStream(model.File.InputStream) as Bitmap;
-                }
-
-                //If we had success so far
-                if (original != null)
-                {
-                    var img = CreateImage(original, model.X, model.Y, model.Width, model.Height);
-                    var fileName = Guid.NewGuid().ToString();
-                    var oldFilepath = userService.GetUser(User.Identity.GetUserId()).ProfilePicUrl;
-                    var oldFile = Server.MapPath(oldFilepath);
-                    //Demo purposes only - save image in the file system
-                    var fn = Server.MapPath("~/Content/ProfilePics/" + fileName + ".png");
-                    img.Save(fn, System.Drawing.Imaging.ImageFormat.Png);
-                    userService.SaveImageURL(User.Identity.GetUserId(), "~/Content/ProfilePics/" + fileName + ".png");
-                    if (System.IO.File.Exists(oldFile))
+                    if (model.IsUrl)
                     {
-                        System.IO.File.Delete(oldFile);
+                        errorField = "Url";
+                        name = GetUrlFileName(model.Url);
+                        original = await GetImageFromUrlAsync(model.Url);
                     }
-                    return RedirectToAction("UserProfile", new { id = User.Identity.GetUserId() });
+                    else if (model.File != null)
+                    {
+                        errorField = "File";
+                        name = Path.GetFileNameWithoutExtension(model.File.FileName);
+                        using (var stream = model.File.OpenReadStream())
+                        {
+                            original = SKBitmap.Decode(stream);
+                        }
+                    }
+
+                    //If we had success so far
+                    if (original != null)
+                    {
+                        using (var img = CreateImage(original, model.X, model.Y, model.Width, model.Height))
+                        {
+                            var fileName = Guid.NewGuid().ToString();
+                            var oldFilepath = userService.GetUser(User.FindFirstValue(ClaimTypes.NameIdentifier)).ProfilePicUrl;
+                            var oldFile = MapPath(oldFilepath);
+                            //Demo purposes only - save image in the file system
+                            var fn = MapPath("~/Content/ProfilePics/" + fileName + ".png");
+                            using (var encoded = SKImage.FromBitmap(img).Encode(SKEncodedImageFormat.Png, 100))
+                            using (var output = System.IO.File.Create(fn))
+                            {
+                                encoded.SaveTo(output);
+                            }
+                            userService.SaveImageURL(User.FindFirstValue(ClaimTypes.NameIdentifier), "~/Content/ProfilePics/" + fileName + ".png");
+                            if (oldFile != null && System.IO.File.Exists(oldFile))
+                            {
+                                System.IO.File.Delete(oldFile);
+                            }
+                        }
+                        return RedirectToAction("UserProfile", new { id = User.FindFirstValue(ClaimTypes.NameIdentifier) });
+                    }
+                    else //Otherwise we add an error and return to the (previous) view with the model data
+                        ModelState.AddModelError(errorField, Resources.UploadError);
                 }
-                else //Otherwise we add an error and return to the (previous) view with the model data
-                    ModelState.AddModelError(errorField, Resources.UploadError);
+                finally
+                {
+                    if (original != null)
+                    {
+                        original.Dispose();
+                    }
+                }
             }
 
             return View("ImageUpload", model);
         }
 
         /// <summary>
+        /// Maps an application relative path (~/Content/...) to a file in the web root, as Server.MapPath did.
+        /// </summary>
+        private string MapPath(string virtualPath)
+        {
+            if (string.IsNullOrEmpty(virtualPath))
+            {
+                return null;
+            }
+            var relative = virtualPath.StartsWith("~/") ? virtualPath.Substring(2) : virtualPath.TrimStart('/');
+            return Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), relative.Replace('/', Path.DirectorySeparatorChar));
+        }
+
+        /// <summary>
         /// Gets an image from the specified URL.
         /// </summary>
         /// <param name="url">The URL containing an image.</param>
-        /// <returns>The image as a bitmap.</returns>
-        Bitmap GetImageFromUrl(string url)
+        /// <returns>The image, or null when the URL is not an absolute URL.</returns>
+        async Task<SKBitmap> GetImageFromUrlAsync(string url)
         {
-            var buffer = 1024;
-            Bitmap image = null;
-
             if (!Uri.IsWellFormedUriString(url, UriKind.Absolute))
-                return image;
+                return null;
 
-            using (var ms = new MemoryStream())
-            {
-                var req = WebRequest.Create(url);
-
-                using (var resp = req.GetResponse())
-                {
-                    using (var stream = resp.GetResponseStream())
-                    {
-                        var bytes = new byte[buffer];
-                        var n = 0;
-
-                        while ((n = stream.Read(bytes, 0, buffer)) != 0)
-                            ms.Write(bytes, 0, n);
-                    }
-                }
-
-                image = Bitmap.FromStream(ms) as Bitmap;
-            }
-
-            return image;
+            var bytes = await httpClient.GetByteArrayAsync(url);
+            return SKBitmap.Decode(bytes);
         }
 
         /// <summary>
@@ -494,17 +499,14 @@ namespace SocialGoal.Web.Controllers
         /// <param name="width">The width of the final image.</param>
         /// <param name="height">The height of the final image.</param>
         /// <returns>The cropped image.</returns>
-        Bitmap CreateImage(Bitmap original, int x, int y, int width, int height)
+        SKBitmap CreateImage(SKBitmap original, int x, int y, int width, int height)
         {
-            var img = new Bitmap(width, height);
-
-            using (var g = Graphics.FromImage(img))
+            var img = new SKBitmap(width, height);
+            using (var canvas = new SKCanvas(img))
             {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.DrawImage(original, new Rectangle(0, 0, width, height), x, y, width, height, GraphicsUnit.Pixel);
+                canvas.Clear(SKColors.Transparent);
+                canvas.DrawBitmap(original, -x, -y);
             }
-
             return img;
         }
 
@@ -517,7 +519,7 @@ namespace SocialGoal.Web.Controllers
         [HttpGet]
         public ViewResult UserProfile(string id)
         {
-            var currentuserid = User.Identity.GetUserId();
+            var currentuserid = User.FindFirstValue(ClaimTypes.NameIdentifier);
             var user = userService.GetUserProfile(id);
             var userdetail = userProfileService.GetUser(id);
             UserProfileViewModel userprofile = new UserProfileViewModel()
@@ -539,7 +541,7 @@ namespace SocialGoal.Web.Controllers
                 ZipCode = userdetail.ZipCode,
                 ContactNo = userdetail.ContactNo,
             };
-            if (followRequestService.RequestSent((User.Identity.GetUserId()), id))
+            if (followRequestService.RequestSent((User.FindFirstValue(ClaimTypes.NameIdentifier)), id))
             {
                 userprofile.RequestSent = true;
             }
@@ -553,22 +555,22 @@ namespace SocialGoal.Web.Controllers
 
         public ActionResult EditBasicInfo()
         {
-            var user = userProfileService.GetUser(User.Identity.GetUserId());
-            UserProfileFormModel editUser = Mapper.Map<UserProfile, UserProfileFormModel>(user);
+            var user = userProfileService.GetUser(User.FindFirstValue(ClaimTypes.NameIdentifier));
+            UserProfileFormModel editUser = mapper.Map<UserProfile, UserProfileFormModel>(user);
             if (user == null)
             {
-                return HttpNotFound();
+                return NotFound();
             }
             return PartialView("EditBasicInfo", editUser);
         }
 
         public ActionResult EditPersonalInfo()
         {
-            var user = userProfileService.GetUser(User.Identity.GetUserId());
-            UserProfileFormModel editUser = Mapper.Map<UserProfile, UserProfileFormModel>(user);
+            var user = userProfileService.GetUser(User.FindFirstValue(ClaimTypes.NameIdentifier));
+            UserProfileFormModel editUser = mapper.Map<UserProfile, UserProfileFormModel>(user);
             if (user == null)
             {
-                return HttpNotFound();
+                return NotFound();
             }
             return PartialView("EditPersonalInfo", editUser);
         }
@@ -577,7 +579,7 @@ namespace SocialGoal.Web.Controllers
         [HttpPost]
         public ActionResult EditProfile(UserProfileFormModel editedProfile)
         {
-            UserProfile user = Mapper.Map<UserProfileFormModel, UserProfile>(editedProfile);
+            UserProfile user = mapper.Map<UserProfileFormModel, UserProfile>(editedProfile);
             ApplicationUser applicationUser = userService.GetUser(editedProfile.UserId);
             applicationUser.FirstName = editedProfile.FirstName;
             applicationUser.LastName = editedProfile.LastName;
@@ -596,12 +598,12 @@ namespace SocialGoal.Web.Controllers
         {
             var followRequestFormModel = new FollowRequestFormModel()
             {
-                FromUserId = User.Identity.GetUserId(),
+                FromUserId = User.FindFirstValue(ClaimTypes.NameIdentifier),
                 ToUserId = id,
-                FromUser = userService.GetUser(User.Identity.GetUserId()),
+                FromUser = userService.GetUser(User.FindFirstValue(ClaimTypes.NameIdentifier)),
                 ToUser = userService.GetUser(id)
             };
-            var followRequest = Mapper.Map<FollowRequestFormModel, FollowRequest>(followRequestFormModel);
+            var followRequest = mapper.Map<FollowRequestFormModel, FollowRequest>(followRequestFormModel);
             followRequestService.CreateFollowRequest(followRequest);
             return RedirectToAction("UserProfile", new { id = followRequestFormModel.ToUserId });
         }
@@ -629,7 +631,7 @@ namespace SocialGoal.Web.Controllers
 
         public ActionResult Unfollow(string id)
         {
-            followUserService.DeleteFollowUser(id, User.Identity.GetUserId());
+            followUserService.DeleteFollowUser(id, User.FindFirstValue(ClaimTypes.NameIdentifier));
             return RedirectToAction("UserProfile", new { id = id });
 
         }
@@ -642,15 +644,15 @@ namespace SocialGoal.Web.Controllers
         /// <returns></returns>
         public ActionResult Followers(int page = 0)
         {
-            var users = followUserService.GetFollowers(User.Identity.GetUserId(), page, 10);
-            var followers = Mapper.Map<IEnumerable<ApplicationUser>, IEnumerable<FollowersViewModel>>(users);
+            var users = followUserService.GetFollowers(User.FindFirstValue(ClaimTypes.NameIdentifier), page, 10);
+            var followers = mapper.Map<IEnumerable<ApplicationUser>, IEnumerable<FollowersViewModel>>(users);
 
             if (Request.IsAjaxRequest())
             {
                 if (followers.Count() != 0)
                     return PartialView("_FollowersView", followers);
                 else
-                    return null;
+                    return new EmptyResult();
             }
 
             return View("FollowerUsers", followers);
@@ -663,15 +665,15 @@ namespace SocialGoal.Web.Controllers
         /// <returns></returns>
         public ActionResult Followings(int page = 0)
         {
-            var users = followUserService.GetFollowings(User.Identity.GetUserId(), page, 10);
-            var followings = Mapper.Map<IEnumerable<ApplicationUser>, IEnumerable<FollowingViewModel>>(users);
+            var users = followUserService.GetFollowings(User.FindFirstValue(ClaimTypes.NameIdentifier), page, 10);
+            var followings = mapper.Map<IEnumerable<ApplicationUser>, IEnumerable<FollowingViewModel>>(users);
 
             if (Request.IsAjaxRequest())
             {
                 if (followings.Count() != 0)
                     return PartialView("_FollowingsView", followings);
                 else
-                    return null;
+                    return new EmptyResult();
             }
 
             return View("FollowingUsers", followings);
@@ -681,49 +683,111 @@ namespace SocialGoal.Web.Controllers
         #region Helpers
         // Used for XSRF protection when adding external logins
         private const string XsrfKey = "XsrfId";
+        private const string LoginProviderKey = "LoginProvider";
 
-        //public IAuthenticationManager AuthenticationManager
-        //{
-        //    get
-        //    {
-        //        return HttpContext.GetOwinContext().Authentication;
-        //    }
-        //    set { _authnManager = value; }
-        //}
+        private IAuthenticationService _authnManager;
 
-        // Add this private variable
-      private IAuthenticationManager _authnManager;
+        // Settable so that it can be replaced in tests
+        public IAuthenticationService AuthenticationManager
+        {
+            get
+            {
+                if (_authnManager == null)
+                    _authnManager = HttpContext.RequestServices.GetRequiredService<IAuthenticationService>();
+                return _authnManager;
+            }
+            set { _authnManager = value; }
+        }
 
-        // Modified this from private to public and add the setter
-      public IAuthenticationManager AuthenticationManager
-      {
-          get
-          {
-              if (_authnManager == null)
-                  _authnManager = HttpContext.GetOwinContext().Authentication;
-              return _authnManager;
-          }
-          set { _authnManager = value; }
-      }
+        private async Task<ApplicationUser> CurrentUserAsync()
+        {
+            return await UserManager.FindByIdAsync(User.FindFirstValue(ClaimTypes.NameIdentifier));
+        }
 
         private async Task SignInAsync(ApplicationUser user, bool isPersistent)
         {
-            AuthenticationManager.SignOut(DefaultAuthenticationTypes.ExternalCookie);
-            var identity = await UserManager.CreateIdentityAsync(user, DefaultAuthenticationTypes.ApplicationCookie);
-            AuthenticationManager.SignIn(new AuthenticationProperties() { IsPersistent = isPersistent }, identity);
+            await AuthenticationManager.SignOutAsync(HttpContext, IdentityConstants.ExternalScheme, null);
+
+            var identity = new ClaimsIdentity(CookieAuthenticationDefaults.AuthenticationScheme, ClaimTypes.Name, ClaimTypes.Role);
+            identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, user.Id, ClaimValueTypes.String));
+            identity.AddClaim(new Claim(ClaimTypes.Name, user.UserName, ClaimValueTypes.String));
+            identity.AddClaim(new Claim("http://schemas.microsoft.com/accesscontrolservice/2010/07/claims/identityprovider", "ASP.NET Identity", ClaimValueTypes.String));
+            foreach (var role in await UserManager.GetRolesAsync(user))
+            {
+                identity.AddClaim(new Claim(ClaimTypes.Role, role, ClaimValueTypes.String));
+            }
+            foreach (var claim in await UserManager.GetClaimsAsync(user))
+            {
+                identity.AddClaim(claim);
+            }
+
+            await AuthenticationManager.SignInAsync(HttpContext, CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity), new AuthenticationProperties() { IsPersistent = isPersistent });
+        }
+
+        private async Task<ActionResult> ChallengeProviderAsync(string provider, string redirectUri, string userId)
+        {
+            var schemes = HttpContext.RequestServices.GetService<IAuthenticationSchemeProvider>();
+            if (string.IsNullOrEmpty(provider) || schemes == null || await schemes.GetSchemeAsync(provider) == null)
+            {
+                return RedirectToAction("ExternalLoginFailure");
+            }
+
+            var properties = new AuthenticationProperties() { RedirectUri = redirectUri };
+            properties.Items[LoginProviderKey] = provider;
+            if (userId != null)
+            {
+                properties.Items[XsrfKey] = userId;
+            }
+            return Challenge(properties, provider);
+        }
+
+        private class ExternalLoginDetails
+        {
+            public string LoginProvider { get; set; }
+            public string ProviderKey { get; set; }
+            public string DefaultUserName { get; set; }
+        }
+
+        private async Task<ExternalLoginDetails> GetExternalLoginInfoAsync(string expectedXsrf)
+        {
+            var result = await AuthenticationManager.AuthenticateAsync(HttpContext, IdentityConstants.ExternalScheme);
+            if (result == null || !result.Succeeded || result.Principal == null || result.Properties == null)
+            {
+                return null;
+            }
+            if (expectedXsrf != null)
+            {
+                if (!result.Properties.Items.TryGetValue(XsrfKey, out var xsrf) || xsrf != expectedXsrf)
+                {
+                    return null;
+                }
+            }
+            result.Properties.Items.TryGetValue(LoginProviderKey, out var provider);
+            var providerKey = result.Principal.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (provider == null || providerKey == null)
+            {
+                return null;
+            }
+            var name = result.Principal.FindFirstValue(ClaimTypes.Name);
+            return new ExternalLoginDetails
+            {
+                LoginProvider = provider,
+                ProviderKey = providerKey,
+                DefaultUserName = name == null ? null : name.Replace(" ", "")
+            };
         }
 
         private void AddErrors(IdentityResult result)
         {
             foreach (var error in result.Errors)
             {
-                ModelState.AddModelError("", error);
+                ModelState.AddModelError("", error.Description);
             }
         }
 
-        private bool HasPassword()
+        private async Task<bool> HasPasswordAsync()
         {
-            var user = UserManager.FindById(User.Identity.GetUserId());
+            var user = await UserManager.FindByIdAsync(User.FindFirstValue(ClaimTypes.NameIdentifier));
             if (user != null)
             {
                 return user.PasswordHash != null;
@@ -748,34 +812,6 @@ namespace SocialGoal.Web.Controllers
             else
             {
                 return RedirectToAction("Index", "Home");
-            }
-        }
-
-        private class ChallengeResult : HttpUnauthorizedResult
-        {
-            public ChallengeResult(string provider, string redirectUri) : this(provider, redirectUri, null)
-            {
-            }
-
-            public ChallengeResult(string provider, string redirectUri, string userId)
-            {
-                LoginProvider = provider;
-                RedirectUri = redirectUri;
-                UserId = userId;
-            }
-
-            public string LoginProvider { get; set; }
-            public string RedirectUri { get; set; }
-            public string UserId { get; set; }
-
-            public override void ExecuteResult(ControllerContext context)
-            {
-                var properties = new AuthenticationProperties() { RedirectUri = RedirectUri };
-                if (UserId != null)
-                {
-                    properties.Dictionary[XsrfKey] = UserId;
-                }
-                context.HttpContext.GetOwinContext().Authentication.Challenge(properties, LoginProvider);
             }
         }
         #endregion

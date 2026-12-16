@@ -1,5 +1,4 @@
-﻿@using Microsoft.AspNet.Identity
-@model SocialGoal.Web.ViewModels.GroupViewModel
+﻿@model SocialGoal.Web.ViewModels.GroupViewModel
 @{
     ViewBag.Title = "Index";
     //Layout = "~/Views/Shared/_PageLayout.cshtml";
@@ -48,7 +47,7 @@
             }
             @if (Model.IsAMember == true)
             {       
-                @Html.Partial("Header")        
+                @await Html.PartialAsync("Header")        
             }
         </div>
 </div>
@@ -88,7 +87,7 @@
                 </div>
                 <small>@item.StartDate.ToString("dd MMM yyyy") to @item.EndDate.ToString("dd MMM yyyy")</small>
                <div><small>Created By @Html.ActionLink(item.User.UserName, "UserProfile", "Account", new { id = item.UserId }, null)</small></div>
-                    if (item.UserId == User.Identity.GetUserId())
+                    if (item.UserId == User.FindFirstValue(ClaimTypes.NameIdentifier))
                     { 
                     <div id="div@(item.GroupGoalId)" style="float:right;margin-right:10px;">
                         <a data-toggle="modal" href="#" id ="edit" onclick ="window.location.href='@Url.Action("EditGoal", "Group", new { id = item.GroupGoalId })'"@*editGet('@item.GoalId')*@>
@@ -148,11 +147,11 @@
                 </a>
             </div>
              <div >
-                @if ((item.Id == User.Identity.GetUserId()) && (Model.Admin == false))
+                @if ((item.Id == User.FindFirstValue(ClaimTypes.NameIdentifier)) && (Model.Admin == false))
                 {
                    <small> @Html.ActionLink("Unfollow", "DeleteMember", "Group", new { id = item.Id }, new { style = "float:right" })</small>					   
                 }
-                @if (Model.Admin == true && item.Id != User.Identity.GetUserId())
+                @if (Model.Admin == true && item.Id != User.FindFirstValue(ClaimTypes.NameIdentifier))
                 {
                     <a href="@Url.Action("DeleteMember", "Group", new { userId = item.Id, groupId = Model.GroupId })" id="delete" style ="float:right" >
                         <span rel="tooltip" title="Delete this member"><i class="icon-trash"></i></span></a>

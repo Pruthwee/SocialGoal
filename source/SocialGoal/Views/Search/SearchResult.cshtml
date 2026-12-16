@@ -76,7 +76,7 @@
      { 
          <div>           
            <div >@Html.ActionLink(item.GroupName, "Index", "Group", new { id = item.GroupId }, null)</div>
-           <div><small><strong>@Html.Action("NoOfUsers", "Group", new { id = item.GroupId })</strong> Members</small></div>
+           <div><small><strong>@await Component.InvokeAsync("GroupStat", new { stat = "NoOfUsers", id = item.GroupId })</strong> Members</small></div>
             <div><small>Created On @item.CreatedDate.ToString("dd MMM yyyy -   hh:mm tt ") </small></div>
          </div>
         <hr style="margin:23px 0px 0px 0px;" />

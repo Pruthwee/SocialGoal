@@ -1,8 +1,7 @@
-﻿@using Microsoft.AspNet.Identity
-@model SocialGoal.Web.ViewModels.GoalViewModel
+﻿@model SocialGoal.Web.ViewModels.GoalViewModel
 @{
 	ViewBag.Title = Model.GoalName;
-	ViewContext.Controller.ViewBag.IncludeJqplot = true;
+	ViewBag.IncludeJqplot = true;
 	Layout = "~/Views/Shared/_GoalLayout.cshtml";
     string goalstatus = Model.GoalStatus.GoalStatusType;
 }
@@ -14,7 +13,7 @@
 @Html.Hidden("Updates", Model.Updates.Count())
 <div class="well" style="height: 170px;">
     <div class="span5" style="float:left;">
-        @if (User.Identity.GetUserId() != Model.UserId)
+        @if (User.FindFirstValue(ClaimTypes.NameIdentifier) != Model.UserId)
         { 
             <div style="position: relative; margin-right: 20px">
                 <div id="support@(Model.GoalId)" style ="float:right">
@@ -36,7 +35,7 @@
             </div>
         }
         <h4 style="margin-left:10px;">@Model.GoalName
-            @if (User.Identity.GetUserId() == Model.UserId)
+            @if (User.FindFirstValue(ClaimTypes.NameIdentifier) == Model.UserId)
             {
                 <a href="#" id ="editBtn" onclick ="window.location.href='@Url.Action("Edit", "Goal", new { id = Model.GoalId })'" style="padding-right:5px;">
                     <span rel="tooltip" title="Edit goal"><i class="icon-edit"></i></span></a>
@@ -101,7 +100,7 @@
 </div>
 <!--Update section -->
 <div class="span6 well" style="margin-left: 0px;">
-    @if (User.Identity.GetUserId() == Model.UserId )
+    @if (User.FindFirstValue(ClaimTypes.NameIdentifier) == Model.UserId )
     {    
             
         <table class="table" id="UpdatePostContent">
@@ -146,7 +145,7 @@
     }
     <div id="divupdate" style="margin: 0px;">
         <h5 style="margin-left:15px;">Latest Updates</h5>
-        @{ Html.RenderAction("DisplayUpdates", "Goal", Model.GoalId); }
+        @await Component.InvokeAsync("GoalUpdates", new { id = Model.GoalId })
     </div>
     <div id="divInviteLayer" class="jqmWindow">
         <div id="handle" style="float: right">
@@ -161,20 +160,20 @@
 <div class="span6">
     <!--Graph  section -->
     <div id="graph">
-        @Html.Action("ReportPage", new { id = Model.GoalId })
+        @await Component.InvokeAsync("ReportPage", new { scope = "Goal" })
         @Html.Hidden("goalId", Model.GoalId)
     </div>
     <!--Graph  section end here-->
     <!--update status section and invite user section -->
     <div class="span12" style="float: right;">
         <!--invite user section -->
-        @Html.Action("InviteUser", "Goal", new { id = Model.GoalId })
+        @await Component.InvokeAsync("GoalInviteUser", new { id = Model.GoalId })
         <!--invite section ends -->
         <!--update status section -->
         <div class="well span6" style="min-height: 202px;">
             <strong>Goal Status</strong>
             <hr />
-            @if (User.Identity.GetUserId() == Model.UserId)
+            @if (User.FindFirstValue(ClaimTypes.NameIdentifier) == Model.UserId)
             {
                 <div id="goalStatus">
                     @Html.DropDownListFor(model => model.GoalStatusId, Model.GoalStatuses, new { @class = "span7", id = "GoalStatusId", onchange = "EnableDrpDwn();" })

@@ -7,7 +7,7 @@
 </h3>
 <div class="subnav">
     <ul class="nav nav-pills">
-        <li class="">@Html.ActionLink(@Html.Action("NoOfUsers", new { id = @Model.GroupId }) + " Members", "JoinedUsers", new { id = @Model.GroupId }, null)
+        <li class="">@Html.ActionLink(await Component.RenderToStringAsync("GroupStat", new { stat = "NoOfUsers", id = Model.GroupId }) + " Members", "JoinedUsers", new { id = @Model.GroupId }, null)
           
     </ul>
 </div>
@@ -18,7 +18,7 @@
     {
         <div class="alert alert-info span3">
             <div>
-                @Html.ActionLink(@item.UserName, "UserProfile", "Account", new { id = item.UserId }, null)
+                @Html.ActionLink(@item.UserName, "UserProfile", "Account", new { id = item.Id }, null)
             </div>
             <div>@item.Email
             </div>

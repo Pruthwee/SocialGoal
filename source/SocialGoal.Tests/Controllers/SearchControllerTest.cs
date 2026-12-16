@@ -1,5 +1,5 @@
 ﻿using System;
-using System.Web.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -12,9 +12,11 @@ using SocialGoal.Web.ViewModels;
 using SocialGoal.Web.Core.Extensions;
 using SocialGoal.Web.Controllers;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 using AutoMapper;
 using Moq;
 using System.Linq.Expressions;
+using SocialGoal.Tests.Helpers;
 
 namespace SocialGoal.Tests.Controllers
 {
@@ -82,12 +84,10 @@ namespace SocialGoal.Tests.Controllers
           }.AsEnumerable();
             groupRepository.Setup(x => x.GetMany(It.IsAny<Expression<Func<Group, bool>>>())).Returns(fakeGroups);
 
-            Mapper.CreateMap<Goal, GoalViewModel>();
-            Mapper.CreateMap<Group, GroupViewModel>();
-            SearchController controller = new SearchController(goalService, userService, groupService);
+            SearchController controller = new SearchController(goalService, userService, groupService, ControllerTestHelper.CreateMapper());
             ViewResult result = controller.SearchAll("a") as ViewResult;
-            Assert.IsNotNull(result, "View Result is null");
-            Assert.IsInstanceOf(typeof(SearchViewModel),
+            ClassicAssert.IsNotNull(result, "View Result is null");
+            ClassicAssert.IsInstanceOf(typeof(SearchViewModel),
             result.ViewData.Model, "Wrong View Model");
 
 

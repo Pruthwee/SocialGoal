@@ -1,5 +1,4 @@
-﻿@using Microsoft.AspNet.Identity
-@model SocialGoal.Web.ViewModels.UserProfileViewModel
+﻿@model SocialGoal.Web.ViewModels.UserProfileViewModel
 @{
     ViewBag.Title = "UserProfileView";
     Layout = "~/Views/Shared/_PageLayout.cshtml";
@@ -28,7 +27,7 @@
                             }
                             </td>
                             <td>
-                                @if (User.Identity.GetUserId() == Model.UserId)
+                                @if (User.FindFirstValue(ClaimTypes.NameIdentifier) == Model.UserId)
                                 {
 
                                 <div class="span1">
@@ -38,18 +37,18 @@
                             </td>
                         </tr>
                     </table>
-                    @if (Model.RequestSent == false && Model.UserId != User.Identity.GetUserId() && Model.Following == false)
+                    @if (Model.RequestSent == false && Model.UserId != User.FindFirstValue(ClaimTypes.NameIdentifier) && Model.Following == false)
                     { 
                         @Html.ActionLink("Follow", "FollowRequest", "Account", new { id = Model.UserId }, new { @class = "btn btn-primary btn-small", @style = "float:right" })
                     }
-                    else if (Model.RequestSent == false && Model.UserId == User.Identity.GetUserId() && Model.Following == false)
+                    else if (Model.RequestSent == false && Model.UserId == User.FindFirstValue(ClaimTypes.NameIdentifier) && Model.Following == false)
                     { }
-                    else if (Model.RequestSent == true && Model.Following == false && Model.UserId != User.Identity.GetUserId())
+                    else if (Model.RequestSent == true && Model.Following == false && Model.UserId != User.FindFirstValue(ClaimTypes.NameIdentifier))
                     {
                         <h6>
                             Your Following request is waiting for approval.</h6>
                     }
-                    else if (Model.Following == true && Model.RequestSent == false && Model.UserId != User.Identity.GetUserId())
+                    else if (Model.Following == true && Model.RequestSent == false && Model.UserId != User.FindFirstValue(ClaimTypes.NameIdentifier))
                     { 
                         @Html.ActionLink("Unfollow", "Unfollow", "Account", new { id = Model.UserId }, new { @class = "btn btn-primary", @style = "float:right;" }) 
                     }
@@ -71,7 +70,7 @@
                             <strong>Basic Info</strong>
                         </td>
                         <td>
-                            @if (User.Identity.GetUserId() == Model.UserId)
+                            @if (User.FindFirstValue(ClaimTypes.NameIdentifier) == Model.UserId)
                             {
                                 <div style="float: right">
                                     <a data-toggle="modal" href="#" id="editprofile" onclick="EditBasicInfo();"><span
@@ -164,7 +163,7 @@
                     }
                 </table>
             </div>
-            @if (User.Identity.GetUserId() == Model.UserId || Model.Address != null || Model.City != null || Model.Country != null || Model.State != null || Model.ZipCode != null || Model.ContactNo != null)
+            @if (User.FindFirstValue(ClaimTypes.NameIdentifier) == Model.UserId || Model.Address != null || Model.City != null || Model.Country != null || Model.State != null || Model.ZipCode != null || Model.ContactNo != null)
             {
                 
                 <div id="divPersonalInfo" style="float:left;" class="span12">
@@ -174,7 +173,7 @@
                                 <strong>Personal Info </strong>
                             </td>
                             <td>
-                                @if (User.Identity.GetUserId() == Model.UserId)
+                                @if (User.FindFirstValue(ClaimTypes.NameIdentifier) == Model.UserId)
                                 {
 
                                     <div style="float: right">
@@ -253,15 +252,15 @@
     <div class="well span6" style="float:right;">
         <span style="float:left;margin-left:15px;margin-bottom:10px;"><strong>Recent Activities </strong></span>    
        
-        @if (Model.Following == true || Model.UserId == User.Identity.GetUserId())
+        @if (Model.Following == true || Model.UserId == User.FindFirstValue(ClaimTypes.NameIdentifier))
         { 
             <div id="divusernotification" class="span12" style="height: 550px; overflow-y: hidden; outline: none;" tabindex="5002">
             
-                @Html.Action("UserNotification", "Home", new { id = Model.UserId })
+                @await Component.InvokeAsync("UserNotification", new { id = Model.UserId })
             </div>
         }
      
-         else if (Model.RequestSent == true && Model.Following == false && Model.UserId != User.Identity.GetUserId())
+         else if (Model.RequestSent == true && Model.Following == false && Model.UserId != User.FindFirstValue(ClaimTypes.NameIdentifier))
                     {
                         @*<h6>
                             Your Following request is waiting for approval.</h6>*@

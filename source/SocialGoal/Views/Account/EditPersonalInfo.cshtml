@@ -1,5 +1,4 @@
-﻿@using Microsoft.AspNet.Identity
-@model SocialGoal.Web.ViewModels.UserProfileFormModel
+﻿@model SocialGoal.Web.ViewModels.UserProfileFormModel
 @{
    
 }
@@ -76,7 +75,7 @@
         
         <button class="btn btn-primary" type="submit" value="Save">
             Save</button>
-        <button class="btn" type="reset" value="Cancel" onclick="window.location.href='@Url.Action("UserProfile", "Account", new { id = User.Identity.GetUserId() })'">
+        <button class="btn" type="reset" value="Cancel" onclick="window.location.href='@Url.Action("UserProfile", "Account", new { id = User.FindFirstValue(ClaimTypes.NameIdentifier) })'">
             Cancel</button>
     }
 </div>

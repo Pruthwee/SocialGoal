@@ -31,7 +31,7 @@
             <div class="row">
                 <div class="col-md-8">
                     <section id="loginForm">
-                        @using (Html.BeginForm("Login", "Account", new { ReturnUrl = ViewBag.ReturnUrl }, FormMethod.Post, new { @class = "form-horizontal", role = "form" }))
+                        @using (Html.BeginForm("Login", "Account", new { ReturnUrl = ViewBag.ReturnUrl }, FormMethod.Post, false, new { @class = "form-horizontal", role = "form" }))
                         {
                             @Html.AntiForgeryToken()
                             <h4>Use a local account to log in.</h4>
@@ -73,7 +73,7 @@
                 </div>
                 <div class="col-md-4">
                     <section id="socialLoginForm">
-                        @Html.Partial("_ExternalLoginsListPartial", new { Action = "ExternalLogin", ReturnUrl = ViewBag.ReturnUrl })
+                        @await Html.PartialAsync("_ExternalLoginsListPartial", new { Action = "ExternalLogin", ReturnUrl = ViewBag.ReturnUrl })
                     </section>
                 </div>
             </div>
@@ -83,7 +83,7 @@
 
 
 @*@section Scripts {
-    @Scripts.Render("~/bundles/jqueryval")
+    @await Html.PartialAsync("_ValidationScripts")
 }*@
 <script src="~/Scripts/jquery.validate-vsdoc.js"></script>
 <script src="~/Scripts/jquery.validate.js"></script>

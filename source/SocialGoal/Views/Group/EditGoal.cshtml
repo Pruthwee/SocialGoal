@@ -15,7 +15,7 @@
     </div>
 
     <div class="span5" style="margin-left:90px;" >
-        @Html.Partial("Header")
+        @await Html.PartialAsync("Header")
     </div>
 </div>
 
@@ -80,7 +80,7 @@
                     @Html.ValidationMessageFor(model => model.FocusId)
                 </td>
                 <td>
-                    @Html.Hidden("UserId", User.Identity.GetUserId())
+                    @Html.Hidden("UserId", User.FindFirstValue(ClaimTypes.NameIdentifier))
                     
                     @Html.HiddenFor(m=>m.GroupGoalId)
                     @Html.HiddenFor(m=>m.GroupUserId)

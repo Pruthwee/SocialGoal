@@ -1,5 +1,4 @@
-﻿@using Microsoft.AspNet.Identity
-@model IEnumerable<SocialGoal.Model.Models.Group>
+﻿@model IEnumerable<SocialGoal.Model.Models.Group>
 
 @{
     ViewBag.Title = "FollowedGroups";
@@ -18,7 +17,7 @@
                 <td class="span1"><i class="icon-th"/></td>
                 <td class="span9"> @Html.ActionLink(item.GroupName/*.LimitLength(30)*/, "Index", new { id = item.GroupId }, new { @title = item.GroupName  })
                 </td>
-                <td class="span2"><a id="UnSupport" href="#" onclick="DeleteUser(@(User.Identity.GetUserId()),@item.GroupId);" style="float:right"><small>Unfollow</small>
+                <td class="span2"><a id="UnSupport" href="#" onclick="DeleteUser(@(User.FindFirstValue(ClaimTypes.NameIdentifier)),@item.GroupId);" style="float:right"><small>Unfollow</small>
             </a>
                 </td>
             </tr></tbody>

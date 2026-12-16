@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Data.Entity;
 using System.Linq.Expressions;
-using PagedList;
+using X.PagedList;
 using SocialGoal.Data.Models;
 
 namespace SocialGoal.Data.Infrastructure

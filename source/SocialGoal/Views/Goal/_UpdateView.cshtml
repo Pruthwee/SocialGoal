@@ -1,5 +1,4 @@
-﻿@using Microsoft.AspNet.Identity
-@model SocialGoal.Web.ViewModels.UpdateListViewModel
+﻿@model SocialGoal.Web.ViewModels.UpdateListViewModel
     
 @if (Model.Updates.Count() == 0)
 {
@@ -17,7 +16,7 @@ else
         <div class="span12" id="UpdateStatus@(item.UpdateId)" >           
                 @*<span style="margin-left:13px; font-size:14px;cursor:help;" title="@item.Updatemsg">@item.Updatemsg.LimitLength(60)</span>*@                
             <span style="margin-left:13px; font-size:14px;cursor:help;" title="@item.Updatemsg">@item.Updatemsg</span>
-                @if (item.Goal.UserId ==  User.Identity.GetUserId())
+                @if (item.Goal.UserId ==  User.FindFirstValue(ClaimTypes.NameIdentifier))
                 { 
                     <div class="EditDeleteUpdate span3" style="float:right;" >
                         <a  style="float:right;" href="JavaScript:void(0);" id="deleteupdate" onclick ="DeleteUpdate('@item.UpdateId')" >
@@ -43,11 +42,11 @@ else
             }
 
             @{
-            var supportCount = Html.Action("NoOfSupports", new { id = item.UpdateId });
-            var commentCount = Html.Action("NoOfComments", new { id = item.UpdateId });
+            var supportCount = await Component.RenderToStringAsync("UpdateStat", new { scope = "Goal", stat = "NoOfSupports", id = item.UpdateId });
+            var commentCount = await Component.RenderToStringAsync("UpdateStat", new { scope = "Goal", stat = "NoOfComments", id = item.UpdateId });
              }
           
-             @if (supportCount.ToHtmlString() != "0")
+             @if (supportCount != "0")
              {
                 <a data-toggle="modal" href="#updateSupporters" id ="SupportCount@(item.UpdateId)" onclick="SupportersOfUpdate('@item.UpdateId')">@supportCount Supports<i class="icon-thumbs-up"></i></a> <text> | </text>
              }
@@ -55,7 +54,7 @@ else
              {
                 <a data-toggle="modal" href="#updateSupporters" id ="SupportCount@(item.UpdateId)" onclick="SupportersOfUpdate('@item.UpdateId')">0 Supports</a> <text> | </text>
              }
-             @if (commentCount.ToHtmlString() != "0")
+             @if (commentCount != "0")
              {
                 <a href="JavaScript:void(0);" id="commentToggle@(item.UpdateId)" onclick = "CommentExpandInUpdate(@item.UpdateId,'@commentCount')" title="Comment this update"> @commentCount Comments<i class="icon-comment"></i> </a>
              }
@@ -112,7 +111,7 @@ else
                 {
                     
                     <div class="progress progress-striped active" style="height:25px;width:150px;border:1px solid #B6B4B4;">
-                        <div class="bar" style="color:Black;width:@Html.Action("GoalProgress", "Goal", new { id = item.UpdateId })%;">
+                        <div class="bar" style="color:Black;width:@await Component.InvokeAsync("UpdateStat", new { scope = "Goal", stat = "GoalProgress", id = item.UpdateId })%;">
                            @if (item.status < Model.Target)
                            {<span style="float:left;line-height:25px;padding-left:10px;" >@item.status/@Model.Target</span>}
                            else

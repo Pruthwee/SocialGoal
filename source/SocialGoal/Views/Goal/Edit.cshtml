@@ -1,5 +1,4 @@
-﻿@using Microsoft.AspNet.Identity
-@model SocialGoal.Web.ViewModels.GoalFormModel
+﻿@model SocialGoal.Web.ViewModels.GoalFormModel
 @{
     ViewBag.Title = "Edit Goal";
    }
@@ -69,7 +68,7 @@
                     @Html.ValidationMessageFor(model => model.Target)
                 </td>
                 <td>
-                    @Html.Hidden("UserId", User.Identity.GetUserId())
+                    @Html.Hidden("UserId", User.FindFirstValue(ClaimTypes.NameIdentifier))
                 </td>
             </tr>
             <tr>

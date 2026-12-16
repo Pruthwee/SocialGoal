@@ -1,24 +1,19 @@
-﻿using Microsoft.AspNet.Identity.EntityFramework;
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using Microsoft.AspNetCore.Identity;
 
 namespace SocialGoal.Model.Models
 {
-    public class ApplicationUser: IdentityUser
+    public class ApplicationUser : IdentityUser
     {
         public ApplicationUser()
         {
             DateCreated = DateTime.Now;
         }
 
-        public string Email { get; set; }
-
         public string FirstName { get; set; }
 
-        public string LastName { get; set; }       
+        public string LastName { get; set; }
 
         public string ProfilePicUrl { get; set; }
 
@@ -30,19 +25,22 @@ namespace SocialGoal.Model.Models
 
         public int RoleId { get; set; }
 
+        /// <summary>
+        /// Column kept from the ASP.NET Identity 1.0 schema (table per hierarchy discriminator of AspNetUsers).
+        /// </summary>
+        public string Discriminator { get; set; } = nameof(ApplicationUser);
+
         public virtual ICollection<Goal> Goals { get; set; }
 
         public virtual ICollection<FollowUser> FollowFromUser { get; set; }
 
         public virtual ICollection<FollowUser> FollowToUser { get; set; }
 
-        public virtual ICollection<GroupRequest> GroupRequests { get; set; }        
+        public virtual ICollection<GroupRequest> GroupRequests { get; set; }
 
         public string DisplayName
         {
             get { return FirstName + " " + LastName; }
         }
-
-
     }
 }

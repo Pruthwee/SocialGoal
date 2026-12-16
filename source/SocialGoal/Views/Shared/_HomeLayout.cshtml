@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Social Goal</title>
     
-     @Styles.Render("~/Content/CSS")
-	 @Scripts.Render("~/Scripts/HomeLayout")
+     @await Html.PartialAsync("_Styles")
+	 @await Html.PartialAsync("_HomeLayoutScripts")
     
 </head>
 <body>
@@ -14,7 +14,7 @@
         <div class="navbar-inner">
             <div class="container-fluid">
                 <section id="login">
-                    @Html.Partial("_Header")
+                    @await Html.PartialAsync("_Header")
                 </section>
             </div>
         </div>
@@ -30,14 +30,14 @@
 							<h5>
 								MY GOALS</h5>
 							<div>
-								@{ Html.RenderAction("MyGoals", "Goal"); }
+								@await Component.InvokeAsync("MyGoals")
 							</div>
 						</div>
 						<div id="followedgoals" class="well">
 							<h5 title="user following goals">
 								FOLLOWED GOALS</h5>
 							<div>
-								@{ Html.RenderAction("GoalsFollowing", "Goal"); }
+								@await Component.InvokeAsync("GoalsFollowing")
 							</div>
 						</div>
 					</div>
@@ -50,7 +50,7 @@
 							<div id="divCreateGroup" style="display: none">
 							</div>
 							<div>
-								@{ Html.RenderAction("GroupsView", "Group"); }
+								@await Component.InvokeAsync("MyGroups")
 							</div>
 						</div>
 						<div id="followedgroups" class="well">
@@ -58,7 +58,7 @@
 								<h5>
 									FOLLOWED GROUPS</h5>
 								<div>
-									@{ Html.RenderAction("FollowedGroups", "Group"); }
+									@await Component.InvokeAsync("FollowedGroups")
 								</div>
 							</div>
 						</div>

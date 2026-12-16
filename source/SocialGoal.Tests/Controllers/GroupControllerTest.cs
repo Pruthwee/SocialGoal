@@ -1,6 +1,6 @@
 ﻿
 using System;
-using System.Web.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -13,17 +13,16 @@ using SocialGoal.Web.ViewModels;
 using SocialGoal.Web.Core.Extensions;
 using SocialGoal.Web.Controllers;
 using NUnit.Framework;
+using NUnit.Framework.Legacy;
 using AutoMapper;
 using Moq;
 using System.Security;
 using System.Security.Principal;
 using System.Threading;
 using SocialGoal.Web.Core.Models;
-using System.Web;
 using System.Linq.Expressions;
-using SocialGoal.Web.Core.Authentication;
-using System.Web.Security;
 using SocialGoal.Tests.Helpers;
+using SocialGoal.Web.Mailers;
 
 namespace SocialGoal.Tests.Controllers
 {
@@ -75,14 +74,8 @@ namespace SocialGoal.Tests.Controllers
         IGroupUpdateUserService groupUpdateUserService;
 
 
-        Mock<ControllerContext> controllerContext;
-        Mock<IIdentity> identity;
-        Mock<IPrincipal> principal;
-        Mock<HttpContext> httpContext;
-        Mock<HttpContextBase> contextBase;
-        Mock<HttpRequestBase> httpRequest;
-        Mock<HttpResponseBase> httpResponse;
-        Mock<GenericPrincipal> genericPrincipal;
+        IMapper mapper;
+        Mock<IUserMailer> userMailer;
 
 
         [SetUp]
@@ -108,16 +101,8 @@ namespace SocialGoal.Tests.Controllers
             groupUpdateUserRepository = new Mock<IGroupUpdateUserRepository>();
 
             unitOfWork = new Mock<IUnitOfWork>();
-            controllerContext = new Mock<ControllerContext>();
-            contextBase = new Mock<HttpContextBase>();
-            // httpContext = new Mock<HttpContext>();
-            httpRequest = new Mock<HttpRequestBase>();
-            httpResponse = new Mock<HttpResponseBase>();
-            genericPrincipal = new Mock<GenericPrincipal>();
-
-
-            identity = new Mock<IIdentity>();
-            principal = new Mock<IPrincipal>();
+            mapper = ControllerTestHelper.CreateMapper();
+            userMailer = new Mock<IUserMailer>();
 
 
 
@@ -148,51 +133,13 @@ namespace SocialGoal.Tests.Controllers
 
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
 
             userRepository.Setup(x => x.Get(It.IsAny<Expression<Func<ApplicationUser, bool>>>())).Returns(applicationUser);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
 
-            principal.SetupGet(x => x.Identity.Name).Returns("adarsh");
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
-
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-
-            var formsAuthentication = new DefaultFormsAuthentication();
-
-
-
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-            string[] userRoles = { goalsetterUser.RoleName };
-
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
+            ControllerTestHelper.SetContext(controller, user.Id, user.UserName);
 
 
             GroupUser grpUser = new GroupUser()
@@ -231,13 +178,11 @@ namespace SocialGoal.Tests.Controllers
 
 
 
-            Mapper.CreateMap<Group, GroupViewModel>();
-            Mapper.CreateMap<GroupGoal, GroupGoalViewModel>();
 
             ViewResult result = controller.Index(1) as ViewResult;
-            Assert.IsNotNull(result);
-            Assert.AreEqual("Index", result.ViewName);
-            Assert.IsInstanceOfType(typeof(GroupViewModel),
+            ClassicAssert.IsNotNull(result);
+            ClassicAssert.AreEqual("Index", result.ViewName);
+            ClassicAssert.IsInstanceOf(typeof(GroupViewModel),
                 result.ViewData.Model, "WrongType");
         }
 
@@ -275,16 +220,15 @@ namespace SocialGoal.Tests.Controllers
           }.AsEnumerable();
             goalStatusRepository.Setup(x => x.GetAll()).Returns(fake);
 
-            Mapper.CreateMap<GroupGoal, GroupGoalViewModel>();
             //Act
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             ViewResult result = controller.GroupGoal(1) as ViewResult;
 
             //Assert
-            Assert.IsNotNull(result);
-            Assert.IsInstanceOfType(typeof(GroupGoalViewModel), result.ViewData.Model, "WrongType");
+            ClassicAssert.IsNotNull(result);
+            ClassicAssert.IsInstanceOf(typeof(GroupGoalViewModel), result.ViewData.Model, "WrongType");
             var data = result.ViewData.Model as GroupGoalViewModel;
-            Assert.AreEqual("t", data.GoalName);
+            ClassicAssert.AreEqual("t", data.GoalName);
         }
 
         [Test]
@@ -292,11 +236,11 @@ namespace SocialGoal.Tests.Controllers
         {
             //Arrange
             GroupFormModel group = new GroupFormModel();
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             //Act
             PartialViewResult result = controller.CreateGroup() as PartialViewResult;
             //Assert
-            Assert.IsNotNull(result);
+            ClassicAssert.IsNotNull(result);
 
         }
 
@@ -306,50 +250,12 @@ namespace SocialGoal.Tests.Controllers
             // Arrange 
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
 
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
 
-            principal.SetupGet(x => x.Identity.Name).Returns("adarsh");
-
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
-
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-
-            var formsAuthentication = new DefaultFormsAuthentication();
-
-
-
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-
-
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
+            ControllerTestHelper.SetContext(controller, user.Id, user.UserName);
 
 
 
@@ -357,7 +263,6 @@ namespace SocialGoal.Tests.Controllers
             controller.ModelState.AddModelError("", "mock error message");
 
             // Act          
-            Mapper.CreateMap<GroupFormModel, Group>();
             GroupFormModel group = new GroupFormModel()
             {
                 GroupName = string.Empty,
@@ -369,8 +274,8 @@ namespace SocialGoal.Tests.Controllers
             var result = controller.CreateGroup(group) as ViewResult;
 
             // Assert - check that we are passing an invalid model to the view
-            Assert.AreEqual(false, result.ViewData.ModelState.IsValid);
-            Assert.AreEqual("CreateGroup", result.ViewName);
+            ClassicAssert.AreEqual(false, result.ViewData.ModelState.IsValid);
+            ClassicAssert.AreEqual("CreateGroup", result.ViewName);
 
         }
 
@@ -381,50 +286,12 @@ namespace SocialGoal.Tests.Controllers
 
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
 
 
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
-            principal.SetupGet(x => x.Identity.Name).Returns("adarsh");
-
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
-
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-
-            var formsAuthentication = new DefaultFormsAuthentication();
-
-
-
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-
-
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
+            ControllerTestHelper.SetContext(controller, user.Id, user.UserName);
 
 
             // The MVC pipeline doesn't run, so binding and validation don't run. 
@@ -433,13 +300,12 @@ namespace SocialGoal.Tests.Controllers
 
             // Act          
 
-            Mapper.CreateMap<GroupFormModel, Group>();
             GroupFormModel group = new GroupFormModel();
             group.Description = string.Empty;
             var result = (ViewResult)controller.CreateGroup(group);
             // Assert - check that we are passing an invalid model to the view
-            Assert.AreEqual(false, result.ViewData.ModelState.IsValid);
-            Assert.AreEqual("CreateGroup", result.ViewName);
+            ClassicAssert.AreEqual(false, result.ViewData.ModelState.IsValid);
+            ClassicAssert.AreEqual("CreateGroup", result.ViewName);
 
         }
 
@@ -449,46 +315,16 @@ namespace SocialGoal.Tests.Controllers
 
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
 
 
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            principal.SetupGet(x => x.Identity.Name).Returns("adarsh");
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
-
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-            var formsAuthentication = new DefaultFormsAuthentication();
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-            string[] userRoles = { goalsetterUser.RoleName };
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            ControllerTestHelper.SetContext(controller, user.Id, user.UserName);
 
 
 
 
             // Act
-            Mapper.CreateMap<GroupFormModel, Group>();
             GroupFormModel group = new GroupFormModel()
             {
                 UserId = "402bd590-fdc7-49ad-9728-40efbfe512ec",
@@ -498,10 +334,10 @@ namespace SocialGoal.Tests.Controllers
                 GroupId = 1,
 
             };
-            var result = (RedirectToRouteResult)controller.CreateGroup(group);
+            var result = (RedirectToActionResult)controller.CreateGroup(group);
 
             // Assert
-            Assert.AreEqual("Index", result.RouteValues["action"]);
+            ClassicAssert.AreEqual("Index", result.ActionName);
 
 
 
@@ -511,38 +347,36 @@ namespace SocialGoal.Tests.Controllers
         public void Focus_Name_Mandatory()
         {
             // Arrange                    
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             // The MVC pipeline doesn't run, so binding and validation don't run. 
             controller.ModelState.AddModelError("", "mock error message");
             // Act          
 
-            Mapper.CreateMap<FocusFormModel, Focus>();
             FocusFormModel focus = new FocusFormModel();
             focus.FocusName = string.Empty;
             var result = (ViewResult)controller.CreateFocus(focus);
 
             // Assert - check that we are passing an invalid model to the view
-            Assert.AreEqual(false, result.ViewData.ModelState.IsValid);
-            Assert.AreEqual("CreateFocus", result.ViewName);
+            ClassicAssert.AreEqual(false, result.ViewData.ModelState.IsValid);
+            ClassicAssert.AreEqual("CreateFocus", result.ViewName);
         }
 
         [Test]
         public void Focus_Description_Mandatory()
         {
             // Arrange                    
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             // The MVC pipeline doesn't run, so binding and validation don't run. 
             controller.ModelState.AddModelError("", "mock error message");
 
             // Act          
-            Mapper.CreateMap<FocusFormModel, Focus>();
             FocusFormModel focus = new FocusFormModel();
             focus.Description = string.Empty;
             var result = (ViewResult)controller.CreateFocus(focus);
 
             // Assert - check that we are passing an invalid model to the view
-            Assert.AreEqual(false, result.ViewData.ModelState.IsValid);
-            Assert.AreEqual("CreateFocus", result.ViewName);
+            ClassicAssert.AreEqual(false, result.ViewData.ModelState.IsValid);
+            ClassicAssert.AreEqual("CreateFocus", result.ViewName);
         }
 
         [Test]
@@ -550,36 +384,8 @@ namespace SocialGoal.Tests.Controllers
         {
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            principal.SetupGet(x => x.Identity.Name).Returns("adarsh");
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
-
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-            var formsAuthentication = new DefaultFormsAuthentication();
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            ControllerTestHelper.SetContext(controller, user.Id, user.UserName);
 
 
 
@@ -597,12 +403,11 @@ namespace SocialGoal.Tests.Controllers
             };
 
             //Create Mapping 
-            Mapper.CreateMap<FocusFormModel, Focus>();
 
 
             // Act
-            var result = (RedirectToRouteResult)controller.CreateFocus(focus);
-            Assert.AreEqual("Focus", result.RouteValues["action"]);
+            var result = (RedirectToActionResult)controller.CreateFocus(focus);
+            ClassicAssert.AreEqual("Focus", result.ActionName);
 
 
         }
@@ -635,26 +440,10 @@ namespace SocialGoal.Tests.Controllers
           }.AsEnumerable();
             groupGoalRepository.Setup(x => x.GetMany(It.IsAny<Expression<Func<GroupGoal, bool>>>())).Returns(fakegoal);
 
-            Mapper.CreateMap<Focus, FocusViewModel>();
-            Mapper.CreateMap<GroupGoal, GroupGoalViewModel>();
 
 
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
 
             userRepository.Setup(x => x.Get(It.IsAny<Expression<Func<ApplicationUser, bool>>>())).Returns(applicationUser);
 
@@ -667,26 +456,12 @@ namespace SocialGoal.Tests.Controllers
           }.AsEnumerable();
             userRepository.Setup(x => x.GetAll()).Returns(fakeUser);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            principal.SetupGet(x => x.Identity.Name).Returns("abc");
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
-
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-            var formsAuthentication = new DefaultFormsAuthentication();
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            ControllerTestHelper.SetContext(controller, user.Id, "abc");
 
             ViewResult result = controller.Focus(1) as ViewResult;
-            Assert.IsNotNull(result);
-            Assert.AreEqual("Focus", result.ViewName);
+            ClassicAssert.IsNotNull(result);
+            ClassicAssert.AreEqual("Focus", result.ViewName);
 
 
         }
@@ -698,11 +473,11 @@ namespace SocialGoal.Tests.Controllers
 
             Group group = new Group() { GroupId = 1, GroupName = "Test", Description = "test" };
             groupRepository.Setup(x => x.GetById(1)).Returns(group);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             //Act
             ActionResult result = controller.CreateFocus(1) as ActionResult;
             //Assert
-            Assert.IsNotNull(result);
+            ClassicAssert.IsNotNull(result);
 
         }
 
@@ -727,12 +502,12 @@ namespace SocialGoal.Tests.Controllers
 
             metricRepository.Setup(x => x.GetAll()).Returns(fakeMatrices);
             GroupGoalFormModel goal = new GroupGoalFormModel();
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
             ViewResult result = controller.CreateGoal(1) as ViewResult;
 
-            Assert.IsNotNull(result, "View Result is null");
-            Assert.IsInstanceOf(typeof(GroupGoalFormModel),
+            ClassicAssert.IsNotNull(result, "View Result is null");
+            ClassicAssert.IsInstanceOf(typeof(GroupGoalFormModel),
                 result.ViewData.Model, "Wrong View Model");
 
 
@@ -743,45 +518,8 @@ namespace SocialGoal.Tests.Controllers
         {
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            principal.SetupGet(x => x.Identity.Name).Returns("adarsh");
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
-
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-
-            var formsAuthentication = new DefaultFormsAuthentication();
-
-
-
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-            string[] userRoles = { goalsetterUser.RoleName };
-
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            ControllerTestHelper.SetContext(controller, user.Id, user.UserName);
             GroupUser grpuser = new GroupUser()
             {
                 GroupId = 1,
@@ -791,7 +529,6 @@ namespace SocialGoal.Tests.Controllers
 
 
             // Act
-            Mapper.CreateMap<GroupGoalFormModel, GroupGoal>();
 
             GroupGoalFormModel goal = new GroupGoalFormModel()
             {
@@ -805,10 +542,10 @@ namespace SocialGoal.Tests.Controllers
 
 
             };
-            var result = (RedirectToRouteResult)controller.CreateGoal(goal);
+            var result = (RedirectToActionResult)controller.CreateGoal(goal);
 
 
-            Assert.AreEqual("Index", result.RouteValues["action"]);
+            ClassicAssert.AreEqual("Index", result.ActionName);
 
 
         }
@@ -819,15 +556,14 @@ namespace SocialGoal.Tests.Controllers
 
             Group group = new Group() { GroupId = 1, GroupName = "Test", Description = "test" };
             groupRepository.Setup(x => x.GetById(1)).Returns(group);
-            Mapper.CreateMap<Group, GroupFormModel>();
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
 
             ViewResult actual = controller.EditGroup(1) as ViewResult;
 
 
-            Assert.IsNotNull(actual, "View Result is null");
-            Assert.IsInstanceOf(typeof(GroupFormModel),
+            ClassicAssert.IsNotNull(actual, "View Result is null");
+            ClassicAssert.IsInstanceOf(typeof(GroupFormModel),
                 actual.ViewData.Model, "Wrong View Model");
         }
 
@@ -838,11 +574,10 @@ namespace SocialGoal.Tests.Controllers
 
             Focus focus = new Focus() { FocusId = 1, FocusName = "Test", Description = "test" };
             focusRepository.Setup(x => x.GetById(1)).Returns(focus);
-            Mapper.CreateMap<Focus, FocusFormModel>();
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             ViewResult actual = controller.EditFocus(1) as ViewResult;
-            Assert.IsNotNull(actual, "View Result is null");
-            Assert.IsInstanceOf(typeof(FocusFormModel),
+            ClassicAssert.IsNotNull(actual, "View Result is null");
+            ClassicAssert.IsInstanceOf(typeof(FocusFormModel),
                 actual.ViewData.Model, "Wrong View Model");
         }
 
@@ -856,15 +591,15 @@ namespace SocialGoal.Tests.Controllers
                 Description = "test"
             };
             focusRepository.Setup(x => x.GetById(1)).Returns(fake);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
             ViewResult result = controller.DeleteFocus(1) as ViewResult;
 
-            Assert.IsNotNull(result, "View Result is null");
-            Assert.IsInstanceOf(typeof(Focus),
+            ClassicAssert.IsNotNull(result, "View Result is null");
+            ClassicAssert.IsInstanceOf(typeof(Focus),
                  result.ViewData.Model, "Wrong View Model");
             var focus = result.ViewData.Model as Focus;
-            Assert.AreEqual("test", focus.Description, "Got wrong Focus Description");
+            ClassicAssert.AreEqual("test", focus.Description, "Got wrong Focus Description");
 
         }
 
@@ -878,13 +613,13 @@ namespace SocialGoal.Tests.Controllers
                 Description = "test"
             };
             groupRepository.Setup(x => x.GetById(1)).Returns(fake);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             ViewResult result = controller.DeleteGroup(1) as ViewResult;
-            Assert.IsNotNull(result, "View Result is null");
-            Assert.IsInstanceOf(typeof(Group),
+            ClassicAssert.IsNotNull(result, "View Result is null");
+            ClassicAssert.IsInstanceOf(typeof(Group),
                  result.ViewData.Model, "Wrong View Model");
             var group = result.ViewData.Model as Group;
-            Assert.AreEqual("test", group.Description, "Got wrong Focus Description");
+            ClassicAssert.AreEqual("test", group.Description, "Got wrong Focus Description");
 
         }
         [Test]
@@ -908,13 +643,13 @@ namespace SocialGoal.Tests.Controllers
 
             groupGoalRepository.Setup(x => x.GetById(1)).Returns(fake);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             ViewResult result = controller.DeleteGoal(1) as ViewResult;
-            Assert.IsNotNull(result, "View Result is null");
-            Assert.IsInstanceOf(typeof(GroupGoal),
+            ClassicAssert.IsNotNull(result, "View Result is null");
+            ClassicAssert.IsInstanceOf(typeof(GroupGoal),
                  result.ViewData.Model, "Wrong View Model");
             var group = result.ViewData.Model as GroupGoal;
-            Assert.AreEqual("test", group.Description, "Got wrong Focus Description");
+            ClassicAssert.AreEqual("test", group.Description, "Got wrong Focus Description");
 
         }
 
@@ -929,12 +664,12 @@ namespace SocialGoal.Tests.Controllers
             };
 
             focusRepository.Setup(x => x.GetById(1)).Returns(fake);
-            Assert.IsNotNull(fake);
-            Assert.AreEqual("test", fake.FocusName);
+            ClassicAssert.IsNotNull(fake);
+            ClassicAssert.AreEqual("test", fake.FocusName);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            var result = controller.DeleteConfirmedFocus(1) as RedirectToRouteResult;
-            Assert.AreEqual("Index", result.RouteValues["action"]);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            var result = controller.DeleteConfirmedFocus(1) as RedirectToActionResult;
+            ClassicAssert.AreEqual("Index", result.ActionName);
 
 
         }
@@ -950,11 +685,11 @@ namespace SocialGoal.Tests.Controllers
             groupRepository.Setup(x => x.GetById(fake.GroupId)).Returns(fake);
 
 
-            Assert.IsNotNull(fake);
-            Assert.AreEqual(1, fake.GroupId);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            var result = controller.DeleteConfirmedGroup(1) as RedirectToRouteResult;
-            Assert.AreEqual("Index", result.RouteValues["action"]);
+            ClassicAssert.IsNotNull(fake);
+            ClassicAssert.AreEqual(1, fake.GroupId);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            var result = controller.DeleteConfirmedGroup(1) as RedirectToActionResult;
+            ClassicAssert.AreEqual("Index", result.ActionName);
 
         }
         [Test]
@@ -967,16 +702,16 @@ namespace SocialGoal.Tests.Controllers
             new Group { GroupName = "Test3", Description="Test3Desc"}
           }.AsEnumerable();
             groupRepository.Setup(x => x.GetAll()).Returns(fakeCategories);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
             // Act
             ViewResult result = controller.ListOfGroups() as ViewResult;
             // Assert
-            Assert.IsNotNull(result, "View Result is null");
-            Assert.IsInstanceOf(typeof(IEnumerable<Group>),
+            ClassicAssert.IsNotNull(result, "View Result is null");
+            ClassicAssert.IsInstanceOf(typeof(IEnumerable<Group>),
             result.ViewData.Model, "Wrong View Model");
             var grp = result.ViewData.Model as IEnumerable<Group>;
-            Assert.AreEqual(3, grp.Count(), "Got wrong number of Groups");
+            ClassicAssert.AreEqual(3, grp.Count(), "Got wrong number of Groups");
         }
 
         [Test]
@@ -1003,12 +738,12 @@ namespace SocialGoal.Tests.Controllers
             groupUserRepository.Setup(x => x.GetAll()).Returns(fakeGroupUser);
 
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
             // Act
             ViewResult result = controller.JoinedUsers(1) as ViewResult;
-            Assert.IsNotNull(result, "View Result is null");
-            Assert.IsInstanceOf(typeof(GroupMemberViewModel),
+            ClassicAssert.IsNotNull(result, "View Result is null");
+            ClassicAssert.IsInstanceOf(typeof(GroupMemberViewModel),
             result.ViewData.Model, "Wrong View Model");
 
 
@@ -1019,10 +754,9 @@ namespace SocialGoal.Tests.Controllers
         [Test]
         public void Edit_Group_Post()
         {
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
             // Act
-            Mapper.CreateMap<GroupFormModel, Group>();
             GroupFormModel group = new GroupFormModel()
             {
                 UserId = "402bd590-fdc7-49ad-9728-40efbfe512ec",
@@ -1032,18 +766,17 @@ namespace SocialGoal.Tests.Controllers
                 GroupId = 1
 
             };
-            var result = (RedirectToRouteResult)controller.EditGroup(group);
-            Assert.AreEqual("Index", result.RouteValues["action"]);
+            var result = (RedirectToActionResult)controller.EditGroup(group);
+            ClassicAssert.AreEqual("Index", result.ActionName);
 
         }
 
         [Test]
         public void Edit_Focus_Post()
         {
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
             // Act
-            Mapper.CreateMap<FocusFormModel, Focus>();
             FocusFormModel group = new FocusFormModel()
             {
                 FocusId = 1,
@@ -1061,8 +794,8 @@ namespace SocialGoal.Tests.Controllers
                 Description = "t"
             };
             groupRepository.Setup(x => x.GetById(1)).Returns(grp);
-            var result = (RedirectToRouteResult)controller.EditFocus(group);
-            Assert.AreEqual("Index", result.RouteValues["action"]);
+            var result = (RedirectToActionResult)controller.EditFocus(group);
+            ClassicAssert.AreEqual("Index", result.ActionName);
 
         }
         [Test]
@@ -1106,11 +839,10 @@ namespace SocialGoal.Tests.Controllers
 
             metricRepository.Setup(x => x.GetAll()).Returns(fakeMatrices);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            Mapper.CreateMap<GroupGoal, GroupGoalFormModel>();
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             ViewResult result = controller.EditGoal(1) as ViewResult;
-            Assert.IsNotNull(result, "View Result is null");
-            Assert.IsInstanceOf(typeof(GroupGoalFormModel),
+            ClassicAssert.IsNotNull(result, "View Result is null");
+            ClassicAssert.IsInstanceOf(typeof(GroupGoalFormModel),
                 result.ViewData.Model, "Wrong View Model");
         }
 
@@ -1118,9 +850,8 @@ namespace SocialGoal.Tests.Controllers
         public void Edit_Goal_Post()
         {
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
-            Mapper.CreateMap<GroupGoalFormModel, GroupGoal>();
 
             GroupGoalFormModel goal = new GroupGoalFormModel()
             {
@@ -1133,8 +864,8 @@ namespace SocialGoal.Tests.Controllers
                 GroupUserId = 1
 
             };
-            var result = (RedirectToRouteResult)controller.EditGoal(goal);
-            Assert.AreEqual("GroupGoal", result.RouteValues["action"]);
+            var result = (RedirectToActionResult)controller.EditGoal(goal);
+            ClassicAssert.AreEqual("GroupGoal", result.ActionName);
 
 
 
@@ -1165,12 +896,12 @@ namespace SocialGoal.Tests.Controllers
             groupUserRepository.Setup(x => x.GetAll()).Returns(fakeGroupUser);
 
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
             // Act
             ViewResult result = controller.Members(1) as ViewResult;
-            Assert.IsNotNull(result, "View Result is null");
-            Assert.IsInstanceOf(typeof(GroupMemberViewModel),
+            ClassicAssert.IsNotNull(result, "View Result is null");
+            ClassicAssert.IsInstanceOf(typeof(GroupMemberViewModel),
             result.ViewData.Model, "Wrong View Model");
 
         }
@@ -1186,9 +917,9 @@ namespace SocialGoal.Tests.Controllers
             };
             groupUserRepository.Setup(x => x.Get(It.IsAny<Expression<Func<GroupUser, bool>>>())).Returns(user);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            var result = controller.DeleteMember("402bd590-fdc7-49ad-9728-40efbfe512ec", 1) as RedirectToRouteResult;
-            Assert.AreEqual("Index", result.RouteValues["action"]);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            var result = controller.DeleteMember("402bd590-fdc7-49ad-9728-40efbfe512ec", 1) as RedirectToActionResult;
+            ClassicAssert.AreEqual("Index", result.ActionName);
         }
 
         [Test]
@@ -1207,24 +938,24 @@ namespace SocialGoal.Tests.Controllers
                 GroupUser = user
             };
             groupGoalRepository.Setup(x => x.GetById(1)).Returns(goal);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            var result = controller.DeleteConfirmed(1) as RedirectToRouteResult;
-            Assert.AreEqual("Index", result.RouteValues["action"]);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            var result = controller.DeleteConfirmed(1) as RedirectToActionResult;
+            ClassicAssert.AreEqual("Index", result.ActionName);
 
         }
 
         [Test]
         public void Save_Update_Update_Mandatory_Test()
         {
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
             // The MVC pipeline doesn't run, so binding and validation don't run. 
             controller.ModelState.AddModelError("", "mock error message");
             GroupUpdateFormModel update = new GroupUpdateFormModel();
             update.Updatemsg = string.Empty;
-            var result = controller.SaveUpdate(update) as RedirectToRouteResult;
+            var result = controller.SaveUpdate(update) as RedirectToActionResult;
 
-            Assert.IsNull(result);
+            ClassicAssert.IsNull(result);
         }
 
         [Test]
@@ -1232,50 +963,12 @@ namespace SocialGoal.Tests.Controllers
         {
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
 
             userRepository.Setup(x => x.Get(It.IsAny<Expression<Func<ApplicationUser, bool>>>())).Returns(applicationUser);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            principal.SetupGet(x => x.Identity.Name).Returns("adarsh");            //identity.Setup(x=>x.)
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            ControllerTestHelper.SetContext(controller, user.Id, user.UserName);
 
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-
-            var formsAuthentication = new DefaultFormsAuthentication();
-
-
-
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-            string[] userRoles = { goalsetterUser.RoleName };
-
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
-
-            Mapper.CreateMap<GroupUpdateFormModel, GroupUpdate>();
 
             Metric fakeMetric = new Metric()
             {
@@ -1313,14 +1006,13 @@ namespace SocialGoal.Tests.Controllers
             };
             groupUpdateUserRepository.Setup(x => x.Get(It.IsAny<Expression<Func<GroupUpdateUser, bool>>>())).Returns(updtuser);
 
-            Mapper.CreateMap<GroupUpdate, GroupUpdateViewModel>();
             GroupUpdateFormModel mock = new GroupUpdateFormModel();
             mock.GroupId = 1;
             mock.Updatemsg = "mock";
             mock.GroupGoalId = 1;
             PartialViewResult result = controller.SaveUpdate(mock) as PartialViewResult;
-            Assert.IsNotNull(result);
-            Assert.IsInstanceOf(typeof(GroupUpdateListViewModel),
+            ClassicAssert.IsNotNull(result);
+            ClassicAssert.IsInstanceOf(typeof(GroupUpdateListViewModel),
             result.ViewData.Model, "Wrong View Model");
 
 
@@ -1331,48 +1023,11 @@ namespace SocialGoal.Tests.Controllers
         {
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
 
             userRepository.Setup(x => x.Get(It.IsAny<Expression<Func<ApplicationUser, bool>>>())).Returns(applicationUser);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            principal.SetupGet(x => x.Identity.Name).Returns("adarsh");            //identity.Setup(x=>x.)
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
-
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-
-            var formsAuthentication = new DefaultFormsAuthentication();
-
-
-
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-            string[] userRoles = { goalsetterUser.RoleName };
-
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            ControllerTestHelper.SetContext(controller, user.Id, user.UserName);
             Metric fakeMetric = new Metric()
             {
                 MetricId = 1,
@@ -1407,11 +1062,10 @@ namespace SocialGoal.Tests.Controllers
             };
             groupUpdateUserRepository.Setup(x => x.Get(It.IsAny<Expression<Func<GroupUpdateUser, bool>>>())).Returns(updtuser);
 
-            Mapper.CreateMap<GroupUpdate, GroupUpdateViewModel>();
-            // GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            // GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             PartialViewResult rslt = controller.DisplayUpdates(1) as PartialViewResult;
-            Assert.IsNotNull(rslt);
-            Assert.IsInstanceOf(typeof(GroupUpdateListViewModel),
+            ClassicAssert.IsNotNull(rslt);
+            ClassicAssert.IsInstanceOf(typeof(GroupUpdateListViewModel),
            rslt.ViewData.Model, "Wrong View Model");
 
 
@@ -1441,15 +1095,14 @@ namespace SocialGoal.Tests.Controllers
             ApplicationUser applicationUser = getApplicationUser();
             userRepository.Setup(x => x.Get(It.IsAny<Expression<Func<ApplicationUser, bool>>>())).Returns(applicationUser);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
-            Mapper.CreateMap<GroupComment, GroupCommentsViewModel>();
             PartialViewResult rslt = controller.DisplayComments(1) as PartialViewResult;
-            Assert.IsNotNull(rslt, "View Result is null");
-            Assert.IsInstanceOf(typeof(IEnumerable<GroupCommentsViewModel>),
+            ClassicAssert.IsNotNull(rslt, "View Result is null");
+            ClassicAssert.IsInstanceOf(typeof(IEnumerable<GroupCommentsViewModel>),
              rslt.ViewData.Model, "Wrong View Model");
             var cmntsView = rslt.ViewData.Model as IEnumerable<GroupCommentsViewModel>;
-            Assert.AreEqual(3, cmntsView.Count(), "Got wrong number of Comments");
+            ClassicAssert.AreEqual(3, cmntsView.Count(), "Got wrong number of Comments");
         }
 
         [Test]
@@ -1457,59 +1110,21 @@ namespace SocialGoal.Tests.Controllers
         {
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
 
 
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
-            principal.SetupGet(x => x.Identity.Name).Returns("adarsh");
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
-
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-
-            var formsAuthentication = new DefaultFormsAuthentication();
-
-
-
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-            string[] userRoles = { goalsetterUser.RoleName };
-
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
+            ControllerTestHelper.SetContext(controller, user.Id, user.UserName);
             // Arrange                    
 
 
             // Act          
             GroupCommentFormModel Cmnt = new GroupCommentFormModel();
-            Mapper.CreateMap<GroupCommentFormModel, GroupComment>();
             Cmnt.CommentText = "Mock";
-            var result = controller.SaveComment(Cmnt) as RedirectToRouteResult;
+            var result = controller.SaveComment(Cmnt) as RedirectToActionResult;
             // Assert 
-            Assert.AreEqual("DisplayComments", result.RouteValues["action"]);
+            ClassicAssert.AreEqual("DisplayComments", result.ActionName);
         }
         [Test]
         public void DisplayCommentCount()
@@ -1524,10 +1139,10 @@ namespace SocialGoal.Tests.Controllers
           }.AsEnumerable();
 
             groupCommentRepository.Setup(x => x.GetMany(It.IsAny<Expression<Func<GroupComment, bool>>>())).Returns(cmnt);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             JsonResult count = controller.DisplayCommentCount(1) as JsonResult;
-            Assert.IsNotNull(count);
-            Assert.AreEqual(3, count.Data);
+            ClassicAssert.IsNotNull(count);
+            ClassicAssert.AreEqual(3, count.Value);
 
         }
         [Test]
@@ -1546,11 +1161,11 @@ namespace SocialGoal.Tests.Controllers
             {
                 GroupId = 1
             };
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             var searchString = "e";
             JsonResult result = controller.SearchUserForGroup(searchString, 1);
-            Assert.IsNotNull(result);
-            Assert.IsInstanceOf(typeof(JsonResult), result);
+            ClassicAssert.IsNotNull(result);
+            ClassicAssert.IsInstanceOf(typeof(JsonResult), result);
 
 
 
@@ -1560,60 +1175,25 @@ namespace SocialGoal.Tests.Controllers
         {
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
             userRepository.Setup(x => x.Get(It.IsAny<Expression<Func<ApplicationUser, bool>>>())).Returns(applicationUser);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            principal.SetupGet(x => x.Identity.Name).Returns("adarsh");
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
-
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-
-            var formsAuthentication = new DefaultFormsAuthentication();
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-            string[] userRoles = { goalsetterUser.RoleName };
-
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            ControllerTestHelper.SetContext(controller, user.Id, user.UserName);
 
 
             var userId = "402bd590-fdc7-49ad-9728-40efbfe512ec";
             var id = 1;
             PartialViewResult rslt = controller.InviteUser(id, userId) as PartialViewResult;
 
-            Assert.IsNotNull(rslt);
-            Assert.IsInstanceOf(typeof(ApplicationUser),
+            ClassicAssert.IsNotNull(rslt);
+            ClassicAssert.IsInstanceOf(typeof(ApplicationUser),
               rslt.ViewData.Model, "Wrong View Model");
             var userView = rslt.ViewData.Model as ApplicationUser;
-            Assert.AreEqual("adarsh@foo.com", userView.Email);
+            ClassicAssert.AreEqual("adarsh@foo.com", userView.Email);
 
         }
         [Test]
         public void Invite_Users()
         {
-            Mapper.CreateMap<Group, GroupViewModel>();
             Group grp = new Group()
             {
                 GroupId = 1,
@@ -1622,13 +1202,13 @@ namespace SocialGoal.Tests.Controllers
             };
             groupRepository.Setup(x => x.GetById(1)).Returns(grp);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             ViewResult reslt = controller.InviteUsers(1) as ViewResult;
-            Assert.IsNotNull(reslt);
-            Assert.IsInstanceOf(typeof(GroupViewModel),
+            ClassicAssert.IsNotNull(reslt);
+            ClassicAssert.IsInstanceOf(typeof(GroupViewModel),
                reslt.ViewData.Model, "Wrong View Model");
             //var grpview = reslt.ViewData.Model as GroupViewModel;
-            //Assert.AreEqual("t", grpview.GroupName);
+            //ClassicAssert.AreEqual("t", grpview.GroupName);
 
         }
         [Test]
@@ -1645,13 +1225,13 @@ namespace SocialGoal.Tests.Controllers
            
           }.AsEnumerable();
             groupUserRepository.Setup(x => x.GetMany(It.IsAny<Expression<Func<GroupUser, bool>>>())).Returns(fakeGroupUser);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
             ViewResult result = controller.UsersList(2) as ViewResult;
-            Assert.IsNotNull(result);
-            Assert.IsInstanceOfType(typeof(List<GroupUser>), result.ViewData.Model, "Wrong Model");
+            ClassicAssert.IsNotNull(result);
+            ClassicAssert.IsInstanceOf(typeof(List<GroupUser>), result.ViewData.Model, "Wrong Model");
             var grpusr = result.ViewData.Model as List<GroupUser>;
-            Assert.AreEqual(6, grpusr.Count(), "Got wrong number of GroupUser");
+            ClassicAssert.AreEqual(6, grpusr.Count(), "Got wrong number of GroupUser");
 
 
         }
@@ -1660,56 +1240,18 @@ namespace SocialGoal.Tests.Controllers
         {
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
 
 
 
 
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             //principal.SetupGet(x=>x.Get(((SocialGoalUser)(User.Identity)).UserId).Callback(1));
 
-            principal.SetupGet(x => x.Identity.Name).Returns("adarsh");
-            //identity.Setup(x=>x.)
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
+            ControllerTestHelper.SetContext(controller, user.Id, user.UserName);
 
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-
-            var formsAuthentication = new DefaultFormsAuthentication();
-
-
-
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-            string[] userRoles = { goalsetterUser.RoleName };
-
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
-
-            var result = controller.JoinGroup(1) as RedirectToRouteResult;
-            Assert.AreEqual("Index", result.RouteValues["action"]);
+            var result = controller.JoinGroup(1) as RedirectToActionResult;
+            ClassicAssert.AreEqual("Index", result.ActionName);
 
         }
 
@@ -1718,57 +1260,18 @@ namespace SocialGoal.Tests.Controllers
         {
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
 
 
 
 
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             //principal.SetupGet(x=>x.Get(((SocialGoalUser)(User.Identity)).UserId).Callback(1));
 
-            principal.SetupGet(x => x.Identity.Name).Returns("adarsh");
-            //identity.Setup(x=>x.)
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
+            ControllerTestHelper.SetContext(controller, user.Id, user.UserName);
 
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-
-            var formsAuthentication = new DefaultFormsAuthentication();
-
-
-
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-            string[] userRoles = { goalsetterUser.RoleName };
-
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
-            Mapper.CreateMap<GroupRequestFormModel, GroupRequest>();
-
-            var rslt = controller.GroupJoinRequest(1) as RedirectToRouteResult;
-            Assert.AreEqual("Index", rslt.RouteValues["action"]);
+            var rslt = controller.GroupJoinRequest(1) as RedirectToActionResult;
+            ClassicAssert.AreEqual("Index", rslt.ActionName);
 
         }
 
@@ -1789,9 +1292,9 @@ namespace SocialGoal.Tests.Controllers
 
             };
             groupGoalRepository.Setup(x => x.GetById(1)).Returns(goal);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             string result = controller.GoalStatus(1, 1) as string;
-            Assert.AreEqual("InProgress", result);
+            ClassicAssert.AreEqual("InProgress", result);
         }
 
         [Test]
@@ -1803,9 +1306,9 @@ namespace SocialGoal.Tests.Controllers
                 GroupGoalId = 1
             };
             groupGoalRepository.Setup(x => x.GetById(1)).Returns(goal);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             JsonResult reslt = controller.GetGoalReport(1) as JsonResult;
-            Assert.IsNotNull(reslt);
+            ClassicAssert.IsNotNull(reslt);
 
         }
 
@@ -1818,12 +1321,12 @@ namespace SocialGoal.Tests.Controllers
           
           }.AsEnumerable();
             groupRepository.Setup(x => x.GetAll()).Returns(fake);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             PartialViewResult result = controller.Groupslist(0) as PartialViewResult;
-            Assert.IsNotNull(result);
-            Assert.IsInstanceOf(typeof(IEnumerable<Group>), result.ViewData.Model, "Wrong View Model");
+            ClassicAssert.IsNotNull(result);
+            ClassicAssert.IsInstanceOf(typeof(IEnumerable<Group>), result.ViewData.Model, "Wrong View Model");
             var gol = result.ViewData.Model as IEnumerable<Group>;
-            Assert.AreEqual(2, gol.Count(), "Got wrong number of Groups");
+            ClassicAssert.AreEqual(2, gol.Count(), "Got wrong number of Groups");
         }
         [Test]
         public void Accept_Group_Join_Request_Post_Action()
@@ -1841,9 +1344,9 @@ namespace SocialGoal.Tests.Controllers
                 UserId = "402bd590-fdc7-49ad-9728-40efbfe512ec"
             };
             groupRequestRepository.Setup(x => x.Get(It.IsAny<Expression<Func<GroupRequest, bool>>>())).Returns(request);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            var result = controller.AcceptRequest(1, "402bd590-fdc7-49ad-9728-40efbfe512ec") as RedirectToRouteResult;
-            Assert.AreEqual("ShowAllRequests", result.RouteValues["action"]);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            var result = controller.AcceptRequest(1, "402bd590-fdc7-49ad-9728-40efbfe512ec") as RedirectToActionResult;
+            ClassicAssert.AreEqual("ShowAllRequests", result.ActionName);
         }
 
         [Test]
@@ -1855,9 +1358,9 @@ namespace SocialGoal.Tests.Controllers
                 GroupId = 1
             };
             groupRequestRepository.Setup(x => x.Get(It.IsAny<Expression<Func<GroupRequest, bool>>>())).Returns(request);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            var result = controller.RejectRequest(1, "402bd590-fdc7-49ad-9728-40efbfe512ec") as RedirectToRouteResult;
-            Assert.AreEqual("ShowAllRequests", result.RouteValues["action"]);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            var result = controller.RejectRequest(1, "402bd590-fdc7-49ad-9728-40efbfe512ec") as RedirectToActionResult;
+            ClassicAssert.AreEqual("ShowAllRequests", result.ActionName);
         }
 
         [Test]
@@ -1871,15 +1374,14 @@ namespace SocialGoal.Tests.Controllers
           }.AsEnumerable();
             groupRequestRepository.Setup(x => x.GetMany(It.IsAny<Expression<Func<GroupRequest, bool>>>())).Returns(request);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
-            Mapper.CreateMap<GroupRequest, GroupRequestViewModel>();
             ViewResult result = controller.ShowAllRequests(1) as ViewResult;
-            Assert.IsNotNull(result);
-            Assert.AreEqual("_RequestsView", result.ViewName);
-            Assert.IsInstanceOf(typeof(IEnumerable<GroupRequestViewModel>), result.ViewData.Model, "Wrong View Model");
+            ClassicAssert.IsNotNull(result);
+            ClassicAssert.AreEqual("_RequestsView", result.ViewName);
+            ClassicAssert.IsInstanceOf(typeof(IEnumerable<GroupRequestViewModel>), result.ViewData.Model, "Wrong View Model");
             var gol = result.ViewData.Model as IEnumerable<GroupRequestViewModel>;
-            Assert.AreEqual(3, gol.Count(), "Got wrong number of Groups");
+            ClassicAssert.AreEqual(3, gol.Count(), "Got wrong number of Groups");
 
 
         }
@@ -1889,48 +1391,11 @@ namespace SocialGoal.Tests.Controllers
         {
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
 
             //userRepository.Setup(x => x.GetById(1)).Returns(user);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            principal.SetupGet(x => x.Identity.Name).Returns("adarsh");            //identity.Setup(x=>x.)
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
-
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-
-            var formsAuthentication = new DefaultFormsAuthentication();
-
-
-
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-            string[] userRoles = { goalsetterUser.RoleName };
-
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            ControllerTestHelper.SetContext(controller, user.Id, user.UserName);
 
             IEnumerable<GroupUser> fakeGroupUser = new List<GroupUser> {            
             new GroupUser {AddedDate=DateTime.Now,Admin=true,GroupId=1,GroupUserId=1,UserId="402bd590-fdc7-49ad-9728-40efbfe512ec"},
@@ -1953,9 +1418,9 @@ namespace SocialGoal.Tests.Controllers
             userRepository.Setup(x => x.GetMany(It.IsAny<Expression<Func<ApplicationUser, bool>>>())).Returns(fakeUser);
 
             PartialViewResult result = controller.SearchMemberForGoalAssigning(1) as PartialViewResult;
-            Assert.IsNotNull(result);
-            Assert.AreEqual("_MembersToSearch", result.ViewName);
-            Assert.IsInstanceOf(typeof(IEnumerable<MemberViewModel>), result.ViewData.Model, "Wrong View Model");
+            ClassicAssert.IsNotNull(result);
+            ClassicAssert.AreEqual("_MembersToSearch", result.ViewName);
+            ClassicAssert.IsInstanceOf(typeof(IEnumerable<MemberViewModel>), result.ViewData.Model, "Wrong View Model");
         }
 
         [Test]
@@ -1971,14 +1436,13 @@ namespace SocialGoal.Tests.Controllers
             };
             groupUdateRepository.Setup(x => x.GetById(1)).Returns(update);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            Mapper.CreateMap<GroupUpdate, GroupUpdateFormModel>();
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             PartialViewResult result = controller.EditUpdate(1) as PartialViewResult;
-            Assert.IsNotNull(result, "View Result is null");
-            Assert.IsInstanceOf(typeof(GroupUpdateFormModel),
+            ClassicAssert.IsNotNull(result, "View Result is null");
+            ClassicAssert.IsInstanceOf(typeof(GroupUpdateFormModel),
                 result.ViewData.Model, "Wrong View Model");
             var data = result.ViewData.Model as GroupUpdateFormModel;
-            Assert.AreEqual("abc", data.Updatemsg);
+            ClassicAssert.AreEqual("abc", data.Updatemsg);
         }
 
 
@@ -1987,50 +1451,14 @@ namespace SocialGoal.Tests.Controllers
         {
             MemoryUser user = new MemoryUser("adarsh");
             ApplicationUser applicationUser = getApplicationUser();
-            var userContext = new UserInfo
-            {
-                UserId = user.Id,
-                DisplayName = user.UserName,
-                UserIdentifier = applicationUser.Email,
-                RoleName = Enum.GetName(typeof(UserRoles), applicationUser.RoleId)
-            };
-            var testTicket = new FormsAuthenticationTicket(
-                1,
-                user.Id,
-                DateTime.Now,
-                DateTime.Now.Add(FormsAuthentication.Timeout),
-                false,
-                userContext.ToString());
 
 
             userRepository.Setup(x => x.Get(It.IsAny<Expression<Func<ApplicationUser, bool>>>())).Returns(applicationUser);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
 
-            principal.SetupGet(x => x.Identity.Name).Returns("adarsh");
-            controllerContext.SetupGet(x => x.HttpContext.User).Returns(principal.Object);
-            controllerContext.SetupGet(p => p.HttpContext.Request.IsAuthenticated).Returns(true);
-            controller.ControllerContext = controllerContext.Object;
-
-            contextBase.SetupGet(x => x.Request).Returns(httpRequest.Object);
-            contextBase.SetupGet(x => x.Response).Returns(httpResponse.Object);
-            genericPrincipal.Setup(x => x.Identity).Returns(identity.Object);
-
-            contextBase.SetupGet(a => a.Response.Cookies).Returns(new HttpCookieCollection());
-
-            var formsAuthentication = new DefaultFormsAuthentication();
-            formsAuthentication.SetAuthCookie(contextBase.Object, testTicket);
-
-            HttpCookie authCookie = contextBase.Object.Response.Cookies[FormsAuthentication.FormsCookieName];
-
-            var ticket = formsAuthentication.Decrypt(authCookie.Value);
-            var goalsetterUser = new SocialGoalUser(ticket);
-            string[] userRoles = { goalsetterUser.RoleName };
-
-            principal.Setup(x => x.Identity).Returns(goalsetterUser);
+            ControllerTestHelper.SetContext(controller, user.Id, user.UserName);
             //GoalController controller = new GoalController(goalService, metricService, focusService, supportService, updateService, commentService, userService, securityTokenService, supportInvitationService, goalStatusService, commentUserService, updateSupportService);
-            Mapper.CreateMap<GroupUpdateFormModel, GroupUpdate>();
-            Mapper.CreateMap<GroupUpdate, GroupUpdateViewModel>();
 
             Metric fakeMetric = new Metric()
             {
@@ -2072,8 +1500,8 @@ namespace SocialGoal.Tests.Controllers
             mock.GroupGoalId = 1;
             mock.status = 34;
             PartialViewResult result = controller.EditUpdate(mock) as PartialViewResult;
-            Assert.IsNotNull(result);
-            Assert.IsInstanceOf(typeof(GroupUpdateListViewModel),
+            ClassicAssert.IsNotNull(result);
+            ClassicAssert.IsInstanceOf(typeof(GroupUpdateListViewModel),
             result.ViewData.Model, "Wrong View Model");
         }
 
@@ -2090,13 +1518,13 @@ namespace SocialGoal.Tests.Controllers
             };
             groupUdateRepository.Setup(x => x.GetById(1)).Returns(update);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             PartialViewResult result = controller.DeleteUpdate(1) as PartialViewResult;
-            Assert.IsNotNull(result, "View Result is null");
-            Assert.IsInstanceOf(typeof(GroupUpdate),
+            ClassicAssert.IsNotNull(result, "View Result is null");
+            ClassicAssert.IsInstanceOf(typeof(GroupUpdate),
                  result.ViewData.Model, "Wrong View Model");
             var group = result.ViewData.Model as GroupUpdate;
-            Assert.AreEqual("abc", group.Updatemsg, "Got wrong message");
+            ClassicAssert.AreEqual("abc", group.Updatemsg, "Got wrong message");
 
         }
 
@@ -2112,9 +1540,9 @@ namespace SocialGoal.Tests.Controllers
 
             };
             groupUdateRepository.Setup(x => x.GetById(1)).Returns(update);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
-            var result = controller.DeleteConfirmedUpdate(1) as RedirectToRouteResult;
-            Assert.AreEqual("GroupGoal", result.RouteValues["action"]);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
+            var result = controller.DeleteConfirmedUpdate(1) as RedirectToActionResult;
+            ClassicAssert.AreEqual("GroupGoal", result.ActionName);
 
         }
 
@@ -2133,10 +1561,10 @@ namespace SocialGoal.Tests.Controllers
           }.AsEnumerable();
 
             groupUpdateSupportRepository.Setup(x => x.GetMany(It.IsAny<Expression<Func<GroupUpdateSupport, bool>>>())).Returns(updtsprt);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             int count = controller.NoOfSupports(1);
-            Assert.IsNotNull(count);
-            Assert.AreEqual("3", count.ToString());
+            ClassicAssert.IsNotNull(count);
+            ClassicAssert.AreEqual("3", count.ToString());
 
         }
 
@@ -2154,10 +1582,10 @@ namespace SocialGoal.Tests.Controllers
           }.AsEnumerable();
 
             groupUpdateSupportRepository.Setup(x => x.GetMany(It.IsAny<Expression<Func<GroupUpdateSupport, bool>>>())).Returns(updtsprt);
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             JsonResult count = controller.DisplayUpdateSupportCount(1) as JsonResult;
-            Assert.IsNotNull(count);
-            Assert.AreEqual(3, count.Data);
+            ClassicAssert.IsNotNull(count);
+            ClassicAssert.AreEqual(3, count.Value);
 
         }
 
@@ -2187,10 +1615,10 @@ namespace SocialGoal.Tests.Controllers
             };
             groupUserRepository.Setup(x => x.Get(It.IsAny<Expression<Func<GroupUser, bool>>>())).Returns(grpuser);
 
-            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService);
+            GroupController controller = new GroupController(groupService, groupUserService, userService, metricService, focusService, groupgoalService, groupInvitationService, securityTokenService, groupUpdateService, groupCommentService, goalStatusService, groupRequestService, followUserService, groupCommentUserService, groupUpdateSupportService, groupUpdateUserService, mapper, userMailer.Object);
             PartialViewResult result = controller.SupportersOfUpdate(1) as PartialViewResult;
-            Assert.IsNotNull(result);
-            Assert.IsInstanceOf(typeof(GroupUpdateSupportersViewModel), result.ViewData.Model, "Wrong View Model");
+            ClassicAssert.IsNotNull(result);
+            ClassicAssert.IsInstanceOf(typeof(GroupUpdateSupportersViewModel), result.ViewData.Model, "Wrong View Model");
         }
 
         public ApplicationUser getApplicationUser()

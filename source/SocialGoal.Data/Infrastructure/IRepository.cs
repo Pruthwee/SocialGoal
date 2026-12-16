@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
-using PagedList;
+using X.PagedList;
 
 namespace SocialGoal.Data.Infrastructure
 {

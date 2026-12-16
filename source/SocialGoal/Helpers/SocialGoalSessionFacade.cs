@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Web;
+﻿using Microsoft.AspNetCore.Http;
 
 namespace SocialGoal.Web.Helpers
 {
@@ -9,28 +6,34 @@ namespace SocialGoal.Web.Helpers
     {
         private const string joinGroupOrGoal = "JoinGroupOrGoal";
 
-
-        public static string JoinGroupOrGoal
+        public static string GetJoinGroupOrGoal(ISession session)
         {
-            get
-            {
-                return (string)HttpContext.Current.Session[joinGroupOrGoal];
-            }
+            return session.GetString(joinGroupOrGoal);
+        }
 
-            set
+        public static void SetJoinGroupOrGoal(ISession session, string value)
+        {
+            if (value == null)
             {
-                HttpContext.Current.Session[joinGroupOrGoal] = value;
+                session.Remove(joinGroupOrGoal);
+            }
+            else
+            {
+                session.SetString(joinGroupOrGoal, value);
             }
         }
 
-        public static void Remove(string sessionVariable)
+        public static void Remove(ISession session, string sessionVariable)
         {
-            HttpContext.Current.Session.Remove(sessionVariable);
+            if (sessionVariable != null)
+            {
+                session.Remove(sessionVariable);
+            }
         }
 
-        public static void Clear()
+        public static void Clear(ISession session)
         {
-            HttpContext.Current.Session.Clear();
+            session.Clear();
         }
     }
 }

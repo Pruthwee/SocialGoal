@@ -5,8 +5,8 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>Social Goal</title>
     
-    @Styles.Render("~/Content/CSS")
-	@Scripts.Render("~/Scripts/GoalLayout")
+    @await Html.PartialAsync("_Styles")
+	@await Html.PartialAsync("_GoalLayoutScripts")
 
 	<script type="text/javascript">
 
@@ -58,7 +58,7 @@
 		<div class="navbar-inner">
 			<div class="container-fluid">
 				<section id="login">
-					@Html.Partial("_Header")
+					@await Html.PartialAsync("_Header")
 				</section>
 			</div>
 		</div>

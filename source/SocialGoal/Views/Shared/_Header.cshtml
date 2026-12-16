@@ -1,5 +1,4 @@
-﻿@using Microsoft.AspNet.Identity
-@if (Request.IsAuthenticated)
+﻿@if (User.Identity.IsAuthenticated)
 {
     <a class="btn btn-navbar" data-toggle="collapse" data-target=".nav-collapse"><span
         class="icon-bar"></span><span class="icon-bar"></span><span class="icon-bar"></span>
@@ -14,7 +13,7 @@
             }
             <span class="caret"></span></a>
         <ul class="dropdown-menu">
-            <li>@Html.ActionLink("Profile", "UserProfile", "Account", new { id = User.Identity.GetUserId() }, new { @title = "View Profile" })
+            <li>@Html.ActionLink("Profile", "UserProfile", "Account", new { id = User.FindFirstValue(ClaimTypes.NameIdentifier) }, new { @title = "View Profile" })
             </li>
             <li class="divider"></li>
             @*<li><a href="/Account/LogOff">Sign Out</a></li>*@
@@ -27,8 +26,8 @@
             <li><a href="/Home/Index">Home</a></li>
             <li><a href="/Notification/Index">My Invitations
                 @{
-    var not = Html.Action("GetNumberOfInvitations", "Notification");
-    if (not.ToString() != "0")
+    var not = await Component.RenderToStringAsync("NotificationCount");
+    if (not != "0")
     { 
                     <sup><span class="badge badge-important">@not</span> </sup>
     }

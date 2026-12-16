@@ -1,5 +1,4 @@
-﻿@using Microsoft.AspNet.Identity
-@model SocialGoal.Web.ViewModels.GoalFormModel
+﻿@model SocialGoal.Web.ViewModels.GoalFormModel
 @{
     ViewBag.Title = "Home Page";
         //Layout = "~/Views/Shared/_HomeLayout.cshtml";
@@ -70,7 +69,7 @@
                 </tr>
 
                
-                @Html.Hidden("UserId", User.Identity.GetUserId())
+                @Html.Hidden("UserId", User.FindFirstValue(ClaimTypes.NameIdentifier))
                 
             </table>
             

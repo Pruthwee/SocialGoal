@@ -1,8 +1,7 @@
-﻿@using Microsoft.AspNet.Identity
-@model SocialGoal.Web.ViewModels.GroupGoalViewModel
+﻿@model SocialGoal.Web.ViewModels.GroupGoalViewModel
 @{
     ViewBag.Title = Model.GoalName;
-    ViewContext.Controller.ViewBag.IncludeJqplot = true;
+    ViewBag.IncludeJqplot = true;
     Layout = "~/Views/Shared/_GoalLayout.cshtml";
     string goalstatus = Model.GoalStatus.GoalStatusType;
 }
@@ -15,7 +14,7 @@
 <div class="well" style="height: 170px;">
     <div class="span5">
         <h4>@Model.GoalName
-            @if (User.Identity.GetUserId() == Model.UserId)
+            @if (User.FindFirstValue(ClaimTypes.NameIdentifier) == Model.UserId)
             { 
                 <a href="#" id ="editBtn" onclick ="location.href='@Url.Action("EditGoal", "Group", new { id = Model.GroupGoalId })'" style="padding-right:5px;">
                     <span rel="tooltip" title="Edit Goal"><i class="icon-edit"></i></span></a>
@@ -87,7 +86,7 @@
 
 <!--Update section -->
 <div class="span6 well" style="margin-left: 0px;">
-    @if (User.Identity.GetUserId() == Model.UserId || User.Identity.GetUserId() == Model.AssignedUserId)
+    @if (User.FindFirstValue(ClaimTypes.NameIdentifier) == Model.UserId || User.FindFirstValue(ClaimTypes.NameIdentifier) == Model.AssignedUserId)
     {        
         <table class="table" id="UpdatePostContent">
             <thead>
@@ -129,7 +128,7 @@
         </table>
     }
     <div id="divgroupupdate" style="margin: 0px;">
-        @{ Html.RenderAction("DisplayUpdates", "Group", Model.GroupGoalId); }
+        @await Component.InvokeAsync("GroupUpdates", new { id = Model.GroupGoalId })
     </div>
     <div id="divInviteLayer" class="jqmWindow">
         <div id="handle" style="float: right">
@@ -144,7 +143,7 @@
 <div class="span6">
     <!--Graph  section -->
     <div id="graph">
-        @Html.Action("ReportPage", new { id = Model.GroupGoalId })
+        @await Component.InvokeAsync("ReportPage", new { scope = "Group" })
     </div>
     <!--Graph Section End here-->
     <!--update status section  -->

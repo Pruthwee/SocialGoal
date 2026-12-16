@@ -1,222 +1,250 @@
-﻿using Microsoft.AspNet.Identity;
-using Microsoft.AspNet.Identity.EntityFramework;
-using SocialGoal.Model.Models;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Claims;
-using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Identity;
+using SocialGoal.Model.Models;
 
 namespace SocialGoal.Tests.Helpers
 {
-    public class TestUserStore : IUserStore<ApplicationUser>, IUserLoginStore<ApplicationUser>, IUserRoleStore<ApplicationUser>, IUserClaimStore<ApplicationUser>, IUserPasswordStore<ApplicationUser>, IUserSecurityStampStore<ApplicationUser>
+    /// <summary>
+    /// In-memory ASP.NET Core Identity user store for the tests (was an ASP.NET Identity 1.0 store).
+    /// </summary>
+    public class TestUserStore :
+        IUserStore<ApplicationUser>,
+        IUserLoginStore<ApplicationUser>,
+        IUserRoleStore<ApplicationUser>,
+        IUserClaimStore<ApplicationUser>,
+        IUserPasswordStore<ApplicationUser>,
+        IUserSecurityStampStore<ApplicationUser>
     {
-        private Dictionary<string, ApplicationUser> _users;
-        private Dictionary<IdentityUserLogin, ApplicationUser> _logins = new Dictionary<IdentityUserLogin, ApplicationUser>();
-
+        private readonly Dictionary<string, ApplicationUser> users;
+        private readonly Dictionary<string, List<UserLoginInfo>> logins = new Dictionary<string, List<UserLoginInfo>>();
+        private readonly Dictionary<string, List<string>> roles = new Dictionary<string, List<string>>();
+        private readonly Dictionary<string, List<Claim>> claims = new Dictionary<string, List<Claim>>();
 
         public TestUserStore()
         {
-            _users = new Dictionary<string, ApplicationUser>()
+            users = new Dictionary<string, ApplicationUser>()
             {
                 { "TestUser1", new ApplicationUser {FirstName="Sharon", UserName="Sharon", Id="15e8cda1-3ea3-473d-902f-b62aa55816db"}},
                 { "TestUser2", new ApplicationUser {FirstName="adarsh", UserName="adarsh", Id="67e6yda1-3ea3-473d-902f-b62er55816db"}},
                 { "TestUser3", new ApplicationUser {FirstName="Shiju",  UserName="Shiju",  Id="78e5fda1-3ea3-473d-902f-b62aa86716db"}}
             };
-
         }
 
-
-        public Task CreateAsync(ApplicationUser user,string password)
+        public IQueryable<ApplicationUser> Users
         {
-          _users[user.Id] = user;
-            return Task.FromResult(0);
-        }
-       
-        public Task CreateAsync(ApplicationUser user)
-        { 
-            _users[user.Id]=user;
-            return Task.FromResult(0);
-        }
-        public Task UpdateAsync(ApplicationUser user)
-        {
-            _users[user.Id] = user;
-            return Task.FromResult(0);
-        }
-
-        public Task<ApplicationUser> FindByIdAsync(string userId)
-        {
-            if (_users.ContainsKey(userId))
-            {
-                return Task.FromResult(_users[userId]);
-            }
-            return Task.FromResult<ApplicationUser>(null);
+            get { return users.Values.AsQueryable(); }
         }
 
         public void Dispose()
         {
         }
 
-        public IQueryable<ApplicationUser> Users
-        {
-            get
-            {
-                return _users.Values.AsQueryable();
-            }
-        }
-        public Task<ApplicationUser> FindAsync(string userName, string password)
-        {
-            var user = new ApplicationUser() { UserName = "adarsh", Id = "402bd590-fdc7-49ad-9728-40efbfe512ec", PasswordHash = "abcd" };
-            return Task.FromResult(user);
-        }
-        public Task<ApplicationUser> FindByNameAsync(string userName)
-        {
+        #region IUserStore
 
-            foreach (ApplicationUser user in _users.Values)
+        public Task<string> GetUserIdAsync(ApplicationUser user, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(user.Id);
+        }
+
+        public Task<string> GetUserNameAsync(ApplicationUser user, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(user.UserName);
+        }
+
+        public Task SetUserNameAsync(ApplicationUser user, string userName, CancellationToken cancellationToken)
+        {
+            user.UserName = userName;
+            return Task.CompletedTask;
+        }
+
+        public Task<string> GetNormalizedUserNameAsync(ApplicationUser user, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(user.NormalizedUserName);
+        }
+
+        public Task SetNormalizedUserNameAsync(ApplicationUser user, string normalizedName, CancellationToken cancellationToken)
+        {
+            user.NormalizedUserName = normalizedName;
+            return Task.CompletedTask;
+        }
+
+        public Task<IdentityResult> CreateAsync(ApplicationUser user, CancellationToken cancellationToken)
+        {
+            users[user.Id] = user;
+            return Task.FromResult(IdentityResult.Success);
+        }
+
+        public Task<IdentityResult> UpdateAsync(ApplicationUser user, CancellationToken cancellationToken)
+        {
+            users[user.Id] = user;
+            return Task.FromResult(IdentityResult.Success);
+        }
+
+        public Task<IdentityResult> DeleteAsync(ApplicationUser user, CancellationToken cancellationToken)
+        {
+            throw new NotImplementedException();
+        }
+
+        public Task<ApplicationUser> FindByIdAsync(string userId, CancellationToken cancellationToken)
+        {
+            if (users.ContainsKey(userId))
             {
-                if (user.UserName == userName)
+                return Task.FromResult(users[userId]);
+            }
+            return Task.FromResult<ApplicationUser>(null);
+        }
+
+        public Task<ApplicationUser> FindByNameAsync(string normalizedUserName, CancellationToken cancellationToken)
+        {
+            foreach (ApplicationUser user in users.Values)
+            {
+                if (string.Equals(user.UserName, normalizedUserName, StringComparison.OrdinalIgnoreCase))
                     return Task.FromResult(user);
             }
             return Task.FromResult<ApplicationUser>(null);
         }
 
-        public Task AddLoginAsync(ApplicationUser user, IdentityUserLogin login)
+        #endregion
+
+        #region IUserLoginStore
+
+        public Task AddLoginAsync(ApplicationUser user, UserLoginInfo login, CancellationToken cancellationToken)
         {
-            user.Logins.Add(login);
-            _logins[login] = user;
-            return Task.FromResult(0);
+            if (!logins.ContainsKey(user.Id)) logins[user.Id] = new List<UserLoginInfo>();
+            logins[user.Id].Add(login);
+            return Task.CompletedTask;
         }
 
-        public Task AddLoginAsync(ApplicationUser user, UserLoginInfo login)
+        public Task RemoveLoginAsync(ApplicationUser user, string loginProvider, string providerKey, CancellationToken cancellationToken)
         {
-            throw new NotImplementedException();
-        }
-        public Task RemoveLoginAsync(ApplicationUser user, IdentityUserLogin login)
-        {
-            var logs = user.Logins.Where(l => l.ProviderKey == login.ProviderKey && l.LoginProvider == login.LoginProvider).ToList();
-            foreach (var l in logs)
+            if (logins.ContainsKey(user.Id))
             {
-                user.Logins.Remove(l);
-                _logins[l] = null;
+                logins[user.Id].RemoveAll(l => l.LoginProvider == loginProvider && l.ProviderKey == providerKey);
             }
-            return Task.FromResult(0);
+            return Task.CompletedTask;
         }
 
-        public Task RemoveLoginAsync(ApplicationUser user, UserLoginInfo login)
+        public Task<IList<UserLoginInfo>> GetLoginsAsync(ApplicationUser user, CancellationToken cancellationToken)
         {
-            throw new NotImplementedException();
+            IList<UserLoginInfo> result = logins.ContainsKey(user.Id) ? logins[user.Id].ToList() : new List<UserLoginInfo>();
+            return Task.FromResult(result);
         }
 
-        public Task<IList<UserLoginInfo>> GetLoginsAsync(ApplicationUser user)
+        public Task<ApplicationUser> FindByLoginAsync(string loginProvider, string providerKey, CancellationToken cancellationToken)
         {
-            throw new NotImplementedException();
-        }
-
-        public Task<ApplicationUser> FindAsync(IdentityUserLogin login)
-        {
-            if (_logins.ContainsKey(login))
+            foreach (var entry in logins)
             {
-                return Task.FromResult(_logins[login]);
+                if (entry.Value.Any(l => l.LoginProvider == loginProvider && l.ProviderKey == providerKey))
+                {
+                    return Task.FromResult(users.Values.FirstOrDefault(u => u.Id == entry.Key));
+                }
             }
             return Task.FromResult<ApplicationUser>(null);
         }
 
-        
-        public Task<ApplicationUser> FindAsync(UserLoginInfo login)
+        #endregion
+
+        #region IUserRoleStore
+
+        public Task AddToRoleAsync(ApplicationUser user, string roleName, CancellationToken cancellationToken)
         {
-            throw new NotImplementedException();
+            if (!roles.ContainsKey(user.Id)) roles[user.Id] = new List<string>();
+            roles[user.Id].Add(roleName);
+            return Task.CompletedTask;
         }
 
-        public Task AddToRoleAsync(ApplicationUser user, IdentityUserRole role)
+        public Task RemoveFromRoleAsync(ApplicationUser user, string roleName, CancellationToken cancellationToken)
         {
-            user.Roles.Add(role);
-            return Task.FromResult(0);
+            if (roles.ContainsKey(user.Id)) roles[user.Id].Remove(roleName);
+            return Task.CompletedTask;
         }
 
-        public Task AddToRoleAsync(ApplicationUser user, string role)
-        {
-            throw new NotImplementedException();
-        }
-        public Task RemoveFromRoleAsync(ApplicationUser user, IdentityUserRole role)
-        {
-            user.Roles.Remove(role);
-            return Task.FromResult(0);
-        }
-
-        public Task RemoveFromRoleAsync(ApplicationUser user, string role)
-        {
-            throw new NotImplementedException();
-        }
-
-        public Task<IList<string>> GetRolesAsync(ApplicationUser user)
+        public Task<IList<string>> GetRolesAsync(ApplicationUser user, CancellationToken cancellationToken)
         {
             return Task.FromResult<IList<string>>(new List<string>());
         }
 
-        public Task<bool> IsInRoleAsync(ApplicationUser user, string role)
+        public Task<bool> IsInRoleAsync(ApplicationUser user, string roleName, CancellationToken cancellationToken)
         {
-            return Task.FromResult<bool>(true);
+            return Task.FromResult(true);
         }
 
-        public Task<IList<Claim>> GetClaimsAsync(ApplicationUser user)
+        public Task<IList<ApplicationUser>> GetUsersInRoleAsync(string roleName, CancellationToken cancellationToken)
+        {
+            throw new NotImplementedException();
+        }
+
+        #endregion
+
+        #region IUserClaimStore
+
+        public Task<IList<Claim>> GetClaimsAsync(ApplicationUser user, CancellationToken cancellationToken)
         {
             return Task.FromResult<IList<Claim>>(new List<Claim>());
         }
 
-        public Task AddClaimAsync(ApplicationUser user, IdentityUserClaim claim)
+        public Task AddClaimsAsync(ApplicationUser user, IEnumerable<Claim> userClaims, CancellationToken cancellationToken)
         {
-            user.Claims.Add(claim);
-            return Task.FromResult(0);
+            if (!claims.ContainsKey(user.Id)) claims[user.Id] = new List<Claim>();
+            claims[user.Id].AddRange(userClaims);
+            return Task.CompletedTask;
         }
 
-        public Task AddClaimAsync(ApplicationUser user, Claim claim)
+        public Task ReplaceClaimAsync(ApplicationUser user, Claim claim, Claim newClaim, CancellationToken cancellationToken)
         {
             throw new NotImplementedException();
         }
 
-        public Task RemoveClaimAsync(ApplicationUser user, IdentityUserClaim claim)
+        public Task RemoveClaimsAsync(ApplicationUser user, IEnumerable<Claim> userClaims, CancellationToken cancellationToken)
         {
-            user.Claims.Remove(claim);
-            return Task.FromResult(0);
+            if (claims.ContainsKey(user.Id))
+            {
+                foreach (var claim in userClaims.ToList()) claims[user.Id].Remove(claim);
+            }
+            return Task.CompletedTask;
         }
 
-        public Task RemoveClaimAsync(ApplicationUser user, Claim claim)
+        public Task<IList<ApplicationUser>> GetUsersForClaimAsync(Claim claim, CancellationToken cancellationToken)
         {
-
             throw new NotImplementedException();
         }
 
-        public Task SetPasswordHashAsync(ApplicationUser user, string passwordHash)
+        #endregion
+
+        #region IUserPasswordStore / IUserSecurityStampStore
+
+        public Task SetPasswordHashAsync(ApplicationUser user, string passwordHash, CancellationToken cancellationToken)
         {
             user.PasswordHash = passwordHash;
-            return Task.FromResult(0);
+            return Task.CompletedTask;
         }
 
-        public Task<string> GetPasswordHashAsync(ApplicationUser user)
+        public Task<string> GetPasswordHashAsync(ApplicationUser user, CancellationToken cancellationToken)
         {
             return Task.FromResult(user.PasswordHash);
         }
 
-        public Task SetSecurityStampAsync(ApplicationUser user, string stamp)
+        public Task<bool> HasPasswordAsync(ApplicationUser user, CancellationToken cancellationToken)
         {
-            user.SecurityStamp = stamp;
-            return Task.FromResult(0);
+            return Task.FromResult(user.PasswordHash != null);
         }
 
-        public Task<string> GetSecurityStampAsync(ApplicationUser user)
+        public Task SetSecurityStampAsync(ApplicationUser user, string stamp, CancellationToken cancellationToken)
+        {
+            user.SecurityStamp = stamp;
+            return Task.CompletedTask;
+        }
+
+        public Task<string> GetSecurityStampAsync(ApplicationUser user, CancellationToken cancellationToken)
         {
             return Task.FromResult(user.SecurityStamp);
         }
 
-        public Task DeleteAsync(ApplicationUser user)
-        {
-            throw new NotImplementedException();
-        }
-
-        public Task<bool> HasPasswordAsync(ApplicationUser user)
-        {
-            return Task.FromResult(user.PasswordHash != null);
-        }
+        #endregion
     }
 }

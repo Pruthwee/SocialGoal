@@ -1,5 +1,4 @@
-﻿@using Microsoft.AspNet.Identity
-@model SocialGoal.Web.ViewModels.UserProfileFormModel
+﻿@model SocialGoal.Web.ViewModels.UserProfileFormModel
 @{
     ViewBag.Title = "EditProfileView";
     Layout = "~/Views/Shared/_PageLayout.cshtml";
@@ -143,12 +142,12 @@
         <hr />
         <button class="btn btn-primary" type="submit" value="Save">
             Save</button>
-        <button class="btn btn-primary" type="reset" value="Cancel" onclick="window.location.href='@Url.Action("UserProfile", "Account", new { id = User.Identity.GetUserId() })'">
+        <button class="btn btn-primary" type="reset" value="Cancel" onclick="window.location.href='@Url.Action("UserProfile", "Account", new { id = User.FindFirstValue(ClaimTypes.NameIdentifier) })'">
             Cancel</button>
     }
 </div>
 <div class="span4">
-    @Html.Action("ImageUpload", "Account")
+    @await Component.InvokeAsync("ImageUpload")
 </div>
 <script type="text/javascript">
     $(document).ready(function () {

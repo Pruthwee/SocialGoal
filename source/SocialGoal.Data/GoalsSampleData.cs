@@ -1,16 +1,25 @@
-﻿using System.Collections.Generic;
-using System.Linq;
-using System.Data.Entity;
+﻿using System.Data.Entity;
 using SocialGoal.Data.Models;
 using SocialGoal.Model.Models;
-using Microsoft.AspNet.Identity;
-using Microsoft.AspNet.Identity.EntityFramework;
+using System.Collections.Generic;
 
 namespace SocialGoal.Data
 {
-    public class GoalsSampleData : DropCreateDatabaseIfModelChanges<SocialGoalEntities>
+    /// <summary>
+    /// Creates the database with its lookup rows when it does not exist yet.
+    /// An existing database is never dropped or changed.
+    /// </summary>
+    public class GoalsSampleData : IDatabaseInitializer<SocialGoalEntities>
     {
-        protected override void Seed(SocialGoalEntities context)
+        public void InitializeDatabase(SocialGoalEntities context)
+        {
+            if (context.Database.CreateIfNotExists())
+            {
+                Seed(context);
+            }
+        }
+
+        protected virtual void Seed(SocialGoalEntities context)
         {
             new List<Metric>
             {
